@@ -39,64 +39,72 @@ class RearUserService(context: Context) : IRearService.Stub() {
     @Synchronized
     override fun place(displayId: Int, configJson: String?, wake: Boolean): String {
         val config = sanitize(configJson)
-        val existing = locate(displayId)
-        if (existing != null && existing.displayId != displayId) {
-            run("am", "display", "move-stack", existing.rootTaskId.toString(), displayId.toString())
+        val before = locate(displayId)
+        if (before != null && before.displayId != displayId) {
+            run("am", "display", "move-stack", before.rootTaskId.toString(), displayId.toString())
         }
         // Debug-only fault injection to exercise the fallback on stock Android, which (unlike
         // HyperOS) never refuses the direct start: adb shell setprop debug.spritepal.skip_direct 1
         val skipDirect = debuggable && run("getprop", "debug.spritepal.skip_direct").trim() == "1"
-        val direct = if (skipDirect) "Error: direct start skipped (debug.spritepal.skip_direct)" else run(
-            "am", "start", "--display", displayId.toString(), "-n", component,
-            "--es", RearActivity.EXTRA_CONFIG, config,
-        )
-        var where = if (skipDirect) locate(displayId) else waitForTask(displayId)
+        if (!skipDirect) {
+            run("am", "start", "--display", displayId.toString(), "-n", component, "--es", RearActivity.EXTRA_CONFIG, config)
+        }
+        var state = if (skipDirect) panelState(displayId) else waitForUp(displayId)
         var via = "direct"
-        if (where?.displayId != displayId) {
-            // HyperOS aborts a start aimed at the rear while the keyguard is up (and sometimes
-            // otherwise). Start on the main display, then move the task over.
-            if (where == null) {
-                run("am", "start", "-n", component, "--es", RearActivity.EXTRA_CONFIG, config)
-                where = waitForTask(displayId, anyDisplay = true)
+        if (state.what != Panel.UP) {
+            // The direct start did not put the panel on screen. HyperOS refuses a start aimed at
+            // the rear while the phone is locked, and says nothing ("rearDisplay check locked:
+            // deny" in its own log; `am start` still prints "Starting"). Measured on an 18 Pro:
+            // a task left behind by a dead process, or one sitting under Xiaomi's rear launcher,
+            // then makes every later start look done while nothing shows. Clear it and start
+            // without naming a display; on HyperOS that start lands on the rear by itself, and
+            // anywhere else the task is moved over.
+            via = "fallback(${state.what.name.lowercase()} after direct start)"
+            if (state.what == Panel.HUSK || state.what == Panel.COVERED) removeOwnTasks()
+            run("am", "start", "-n", component, "--es", RearActivity.EXTRA_CONFIG, config)
+            val started = waitForTask(displayId, anyDisplay = true)
+            if (started != null && started.displayId != displayId) {
+                run("am", "display", "move-stack", started.rootTaskId.toString(), displayId.toString())
             }
-            if (where != null && where.displayId != displayId) {
-                run("am", "display", "move-stack", where.rootTaskId.toString(), displayId.toString())
-                where = waitForTask(displayId)
-            }
-            via = if (ShellParsers.amStartFailed(direct)) "fallback(direct refused)" else "fallback"
+            state = waitForUp(displayId)
         }
         if (wake) wake(displayId)
+        val task = state.task
         return note(
             when {
-                where == null -> "place: FAILED, no task after $via start"
-                where.displayId != displayId -> "place: task ${where.taskId} stuck on display ${where.displayId} ($via)"
-                else -> "place: ok task ${where.taskId} on display $displayId via $via" + if (wake) ", woke" else ""
+                task == null -> "place: FAILED, no task after $via start"
+                task.displayId != displayId -> "place: task ${task.taskId} stuck on display ${task.displayId} ($via)"
+                state.what != Panel.UP -> "place: FAILED, task ${task.taskId} is ${state.what.name.lowercase()} on display $displayId ($via)"
+                else -> "place: ok task ${task.taskId} on display $displayId via $via" + if (wake) ", woke" else ""
             },
         )
     }
 
     @Synchronized
     override fun ensureOnRear(displayId: Int, configJson: String?, allowRelaunch: Boolean, recoverCovered: Boolean): String {
-        val stacks = run("am", "stack", "list")
-        val where = ShellParsers.pickTask(ShellParsers.findTasks(stacks, pkg, cls), displayId)
-        return when {
-            where == null && allowRelaunch -> "ensure: task gone, relaunching -> " + place(displayId, configJson, false)
-            where == null -> note("ensure: task gone, relaunch on cooldown")
-            where.displayId == displayId && ShellParsers.coveredOn(stacks, pkg, cls, displayId) -> when {
+        val state = panelState(displayId)
+        val task = state.task
+        return when (state.what) {
+            Panel.UP -> "ensure: ok" // not noted, it would flood the log
+            Panel.GONE, Panel.HUSK -> {
+                // A husk (task record, dead process) shows nothing and never will by itself.
+                val why = if (state.what == Panel.HUSK) "process gone" else "task gone"
+                if (allowRelaunch) "ensure: $why, relaunching -> " + place(displayId, configJson, false)
+                else note("ensure: $why, relaunch on cooldown")
+            }
+            Panel.COVERED -> when {
                 // An action handed the display to another app (a camera, say): leave it there.
                 !recoverCovered -> COVERED_LENT // not noted, it would flood the log
-                // Something else (Xiaomi's rear launcher) came up over the panel. Starting the
-                // activity again brings its task back to the front. Same cooldown as a relaunch,
-                // so a system that keeps doing this is not fought every tick.
+                // Something else (Xiaomi's rear launcher) came up over the panel. Same cooldown
+                // as a relaunch, so a system that keeps doing this is not fought every tick.
                 allowRelaunch -> "ensure: covered by another app, relaunching -> " + place(displayId, configJson, false)
                 else -> note("ensure: covered by another app, relaunch on cooldown")
             }
-            where.displayId == displayId -> "ensure: ok" // not noted, it would flood the log
-            else -> {
-                run("am", "display", "move-stack", where.rootTaskId.toString(), displayId.toString())
+            Panel.ELSEWHERE -> {
+                run("am", "display", "move-stack", task!!.rootTaskId.toString(), displayId.toString())
                 val after = locate(displayId)
                 note(
-                    "ensure: task ${where.taskId} was on display ${where.displayId}, moved -> " +
+                    "ensure: task ${task.taskId} was on display ${task.displayId}, moved -> " +
                         if (after?.displayId == displayId) "ok" else "still on ${after?.displayId}",
                 )
             }
@@ -111,10 +119,8 @@ class RearUserService(context: Context) : IRearService.Stub() {
 
     @Synchronized
     override fun removePanel(): String {
-        val tasks = ShellParsers.findTasks(run("am", "stack", "list"), pkg, cls)
-        if (tasks.isEmpty()) return note("remove: no task")
-        tasks.map { it.rootTaskId }.distinct().forEach { run("am", "stack", "remove", it.toString()) }
-        return note("remove: removed ${tasks.map { it.taskId }}")
+        val removed = removeOwnTasks()
+        return note(if (removed.isEmpty()) "remove: no task" else "remove: removed $removed")
     }
 
     override fun removeXiaomiRearApp(): String {
@@ -164,6 +170,50 @@ class RearUserService(context: Context) : IRearService.Stub() {
 
     private fun run(vararg argv: String): String = ArgvRunner.run(*argv)
 
+    /** What the panel is really doing, which is more than "a task exists". */
+    private enum class Panel {
+        /** On the display, its process alive, nothing else showing over it. */
+        UP,
+        /** A task record whose process is gone: looks placed, shows nothing. */
+        HUSK,
+        /** Alive on the display but hidden under another app's visible task. */
+        COVERED,
+        /** Alive, on another display. */
+        ELSEWHERE,
+        GONE,
+    }
+
+    private class PanelState(val what: Panel, val task: ShellParsers.TaskLocation?)
+
+    private fun panelState(displayId: Int): PanelState {
+        val stacks = run("am", "stack", "list")
+        val task = ShellParsers.pickTask(ShellParsers.findTasks(stacks, pkg, cls), displayId)
+        val what = when {
+            task == null -> Panel.GONE
+            run("pidof", "$pkg$REAR_PROCESS_SUFFIX").trim().isEmpty() -> Panel.HUSK
+            task.displayId != displayId -> Panel.ELSEWHERE
+            ShellParsers.coveredOn(stacks, pkg, cls, displayId) -> Panel.COVERED
+            else -> Panel.UP
+        }
+        return PanelState(what, task)
+    }
+
+    private fun waitForUp(displayId: Int): PanelState {
+        var last = PanelState(Panel.GONE, null)
+        repeat(10) {
+            Thread.sleep(300)
+            last = panelState(displayId)
+            if (last.what == Panel.UP) return last
+        }
+        return last
+    }
+
+    private fun removeOwnTasks(): List<Int> {
+        val tasks = ShellParsers.findTasks(run("am", "stack", "list"), pkg, cls)
+        tasks.map { it.rootTaskId }.distinct().forEach { run("am", "stack", "remove", it.toString()) }
+        return tasks.map { it.taskId }
+    }
+
     private fun locate(preferDisplay: Int): ShellParsers.TaskLocation? =
         ShellParsers.pickTask(ShellParsers.findTasks(run("am", "stack", "list"), pkg, cls), preferDisplay)
 
@@ -199,5 +249,7 @@ class RearUserService(context: Context) : IRearService.Stub() {
         private const val MILLET_KEY = "MILLET_NO_RESTRICT_APP"
         /** What ensureOnRear says when the panel is covered on a lent display. */
         const val COVERED_LENT = "ensure: covered, lent"
+        /** The rear activity's process, as its manifest entry names it (android:process=":rear"). */
+        private const val REAR_PROCESS_SUFFIX = ":rear"
     }
 }
