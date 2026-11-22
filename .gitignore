@@ -1,0 +1,8 @@
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+.DS_Store
+tools/sprite-lab/out/
+__pycache__/

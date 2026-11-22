@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Top bar -->
+    <string name="diagnostics">Diagnostics</string>
+
+    <!-- Preview -->
+    <string name="preview_live">On the back</string>
+    <string name="preview_lens_hint">Shaded: lenses</string>
+
+    <!-- Primary control -->
+    <string name="action_show">Show on back</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_starting">Starting…</string>
+    <string name="action_stopping">Stopping…</string>
+    <string name="running_hint">Your changes show up on the back right away.</string>
+    <string name="running_xiaomi_hint">Locking the phone will bring Xiaomi\'s back screen up over the pet. See setup below.</string>
+    <string name="ready_xiaomi_hint">To keep the pet through a lock, move Xiaomi\'s back screen app aside first. See setup below.</string>
+    <string name="blocked_checking">Checking setup…</string>
+    <string name="blocked_no_back_screen">No back screen found on this phone.</string>
+    <string name="blocked_shizuku_install">Install Shizuku first. See setup below.</string>
+    <string name="blocked_shizuku_start">Start Shizuku first. See setup below.</string>
+    <string name="blocked_shizuku_allow">Allow Sprite Pal in Shizuku first. See setup below.</string>
+
+    <!-- Setup -->
+    <string name="setup_title">Setup</string>
+    <string name="setup_progress">%1$d of %2$d done</string>
+    <string name="setup_complete">Setup complete</string>
+    <string name="setup_show">Show</string>
+    <string name="setup_hide">Hide</string>
+
+    <string name="setup_back_title">Back screen</string>
+    <string name="setup_back_body">No back screen found. Sprite Pal is made for phones with a screen on the back.</string>
+
+    <string name="setup_shizuku_title">Shizuku</string>
+    <string name="setup_shizuku_body">Lets Sprite Pal place the pet on the back screen. It needs starting again after every phone restart.</string>
+    <string name="setup_shizuku_step_installed">Installed</string>
+    <string name="setup_shizuku_step_running">Running</string>
+    <string name="setup_shizuku_step_allowed">Allowed</string>
+    <string name="setup_shizuku_install">Install the free Shizuku app, then come back here.</string>
+    <string name="setup_shizuku_start">Open Shizuku and start it with Wireless debugging.</string>
+    <string name="setup_shizuku_allow">Shizuku is running. Allow Sprite Pal to use it.</string>
+    <string name="setup_shizuku_get">Get Shizuku</string>
+    <string name="setup_shizuku_open">Open Shizuku</string>
+    <string name="setup_allow">Allow</string>
+
+    <string name="setup_notifications_title">Notifications</string>
+    <string name="setup_notifications_body">Shows a small notice while the pet is on, with a quick Stop button.</string>
+
+    <string name="setup_battery_title">Battery and autostart</string>
+    <string name="setup_battery_body">Keeps the pet running in the background and lets it come back after a restart or update.</string>
+    <string name="setup_battery_todo">In the app settings, turn on Autostart and set battery use to No restrictions.</string>
+    <string name="setup_battery_autostart">Battery is set. Check that Autostart is on too; the phone doesn\'t let Sprite Pal see that.</string>
+    <string name="setup_battery_open">Open settings</string>
+
+    <string name="setup_xiaomi_title">Xiaomi back screen app</string>
+    <string name="setup_xiaomi_body">Needed for the pet to stay on. Without this, locking the phone brings Xiaomi\'s own back screen up over it.</string>
+    <string name="setup_xiaomi_detail">Nothing is deleted. While it\'s moved aside, Xiaomi\'s clock and widgets won\'t show on the back.</string>
+    <string name="setup_xiaomi_done">Moved aside, so the pet stays on when you lock the phone.</string>
+    <string name="setup_xiaomi_done_detail">Xiaomi\'s own back screen (clock, widgets) won\'t appear until you restore it.</string>
+    <string name="setup_xiaomi_move">Move aside</string>
+    <string name="setup_xiaomi_restore">Restore</string>
+    <string name="setup_xiaomi_failed">That didn\'t work: %1$s</string>
+
+    <string name="done">Done</string>
+
+    <!-- Tabs -->
+    <string name="tab_creature">Creature</string>
+    <string name="tab_settings">Settings</string>
+
+    <!-- Picker -->
+    <string name="caption_number">#%1$s</string>
+    <string name="caption_form">%1$s form</string>
+    <string name="caption_shiny">shiny</string>
+    <string name="caption_female">female</string>
+    <string name="caption_separator">" · "</string>
+    <string name="picker_shiny">Shiny</string>
+    <string name="picker_female">Female</string>
+    <string name="picker_favourite_add">Add to favourites</string>
+    <string name="picker_favourite_remove">Remove from favourites</string>
+    <string name="picker_search_hint">Search by number</string>
+    <string name="picker_clear">Clear</string>
+    <string name="picker_all">All</string>
+    <string name="picker_favourites_only">Favourites only</string>
+    <string name="picker_long_press_hint">Long-press a creature to make it a favourite.</string>
+    <string name="picker_no_match">Nothing matches “%1$s”.</string>
+    <string name="picker_no_match_favourites">None of your favourites match “%1$s”.</string>
+    <string name="picker_show_all">Show all</string>
+    <string name="picker_no_favourites">No favourites yet. Long-press a creature, or tap the star above, to add one.</string>
+    <string name="picker_count">%1$d creatures</string>
+    <string name="picker_loading">Loading creatures…</string>
+
+    <!-- Settings -->
+    <string name="settings_size">Creature size</string>
+    <string name="settings_size_body">Smaller creatures have more room to roam.</string>
+    <string name="size_small">Small</string>
+    <string name="size_medium">Medium</string>
+    <string name="size_large">Large</string>
+    <string name="size_huge">Huge</string>
+    <string name="settings_background">Background</string>
+    <string name="settings_background_body">Auto picks a scene that suits the creature\'s colours.</string>
+    <string name="bg_auto">Auto</string>
+    <string name="bg_auto_resolved">Auto: %1$s</string>
+    <string name="bg_black">Black</string>
+    <string name="bg_meadow">Meadow</string>
+    <string name="bg_forest">Forest</string>
+    <string name="bg_beach">Beach</string>
+    <string name="bg_volcano">Volcano</string>
+    <string name="bg_desert">Desert</string>
+    <string name="bg_snow">Snow</string>
+    <string name="bg_cave">Cave</string>
+    <string name="bg_mountain">Mountain</string>
+    <string name="bg_clouds">Clouds</string>
+    <string name="bg_blossom">Blossom</string>
+    <string name="settings_locked">Stay on when the phone is locked</string>
+    <string name="settings_locked_body">Locking turns both screens off. With this on, the back screen is lit again a moment later.</string>
+    <string name="settings_dim">Dim the back screen after</string>
+    <string name="settings_dim_body">Counts from the last touch on the back screen.</string>
+    <string name="dim_never">Never</string>
+    <string name="dim_minutes">%1$d min</string>
+
+    <!-- Diagnostics -->
+    <string name="diagnostics_back">Back</string>
+    <string name="diagnostics_intro">What your phone reports about Sprite Pal. If something doesn\'t work, copy this and send it along.</string>
+    <string name="diagnostics_copy">Copy</string>
+    <string name="diagnostics_copied">Copied</string>
+    <string name="diagnostics_refresh">Refresh</string>
+    <string name="diagnostics_loading">Collecting… this can take a few seconds.</string>
+</resources>

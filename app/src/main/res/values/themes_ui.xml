@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Front settings screen: dark from the first frame so there is no white flash before Compose. -->
+    <style name="Theme.SpritePal" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/pal_background</item>
+        <item name="android:colorBackground">@color/pal_background</item>
+        <item name="android:colorAccent">@color/pal_accent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <color name="pal_background">#FF111113</color>
+    <color name="pal_accent">#FFFFC53D</color>
+</resources>

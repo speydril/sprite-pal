@@ -1,0 +1,14 @@
+Sprite Pal
+
+The technique for placing an activity on the Xiaomi rear display and keeping it there
+(the Shizuku user service, the `am start --display` / `am display move-stack` sequence, the
+`miui.rear.policy` manifest gate, the keep-alive check and the rear-screen window flags) was
+learned from Magic Rear by 896kb, https://gitlab.com/896kb/ai-usage-companion, MIT licence.
+The code here is a separate, much smaller implementation of the same approach.
+
+Shizuku API: https://github.com/RikkaApps/Shizuku-API (Apache 2.0)
+AndroidHiddenApiBypass: https://github.com/LSPosed/AndroidHiddenApiBypass (Apache 2.0)
+
+Sprite images are not part of this project and are not covered by it. They are read from a
+folder you supply at build time and belong to their respective owners. Builds that include
+third-party artwork are for personal use only and must not be distributed.

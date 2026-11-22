@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rear_channel_name">Rear screen pet</string>
+    <string name="rear_status_starting">Starting…</string>
+    <string name="rear_status_on">Pet is on the rear screen</string>
+    <string name="rear_status_no_shizuku">Waiting for Shizuku to be started</string>
+    <string name="rear_status_no_permission">Waiting for Shizuku permission</string>
+    <string name="rear_status_trouble">Trying to put the pet back on the rear screen</string>
+    <string name="rear_status_no_display">Rear screen not found</string>
+    <string name="rear_action_stop">Stop</string>
+    <string name="rear_tile_label">Rear pet</string>
+</resources>
