@@ -456,6 +456,10 @@ class PetView @JvmOverloads constructor(
             skipper.onSkipped(dt)
             return
         }
+        if (skipper.mayDefer(dt, asleep, resting = !governor.active, dimmed = dimmed)) {
+            skipper.onSkipped(dt)
+            return
+        }
         val ok = guarded("render creature") { st.render(renderDt, frame, spr.front, spr.back, hour, minute); true }
         if (ok == null) {
             creatureBroken = true

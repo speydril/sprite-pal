@@ -102,6 +102,18 @@ class FrameSkipper {
     /** The dt to give the stage if this step is drawn: this step plus all skipped ones. */
     fun renderDt(stepDtSec: Float): Float = min(carriedSec + stepDtSec, MAX_CARRY_SEC)
 
+    /**
+     * Whether a frame that WOULD change may wait: while the creature sleeps and nothing else is
+     * going on, the only motion is a drifting Zzz, and drawing that [SLEEP_DRAWS_PER_SEC] times
+     * a second ([DIMMED_SLEEP_DRAWS_PER_SEC] on a dimmed screen) instead of ten is what keeps an
+     * always-on screen cheap: asleep is the state the creature spends most of its day in.
+     */
+    fun mayDefer(stepDtSec: Float, asleep: Boolean, resting: Boolean, dimmed: Boolean): Boolean {
+        if (forced || !asleep || !resting) return false
+        val minGap = 1f / if (dimmed) DIMMED_SLEEP_DRAWS_PER_SEC else SLEEP_DRAWS_PER_SEC
+        return carriedSec + stepDtSec < minGap - GAP_SLACK_SEC
+    }
+
     fun onRendered() {
         forced = false
         carriedSec = 0f
@@ -114,6 +126,10 @@ class FrameSkipper {
     companion object {
         /** Stage clamps its dt to 1 s; carrying more would be thrown away anyway. */
         const val MAX_CARRY_SEC = 1f
+        const val SLEEP_DRAWS_PER_SEC = 3f
+        const val DIMMED_SLEEP_DRAWS_PER_SEC = 1.5f
+        /** Steps arrive every 100 ms give or take; do not miss a slot by a millisecond. */
+        const val GAP_SLACK_SEC = 0.04f
     }
 }
 

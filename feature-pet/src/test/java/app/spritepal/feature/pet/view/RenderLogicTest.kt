@@ -268,6 +268,38 @@ class PaceGovernorTest {
 
 class FrameSkipperTest {
     @Test
+    fun `a sleeping, resting creature is drawn about three times a second`() {
+        val s = FrameSkipper()
+        s.onRendered()
+        var draws = 0
+        repeat(100) { // ten seconds of 100 ms steps
+            if (s.mayDefer(0.1f, asleep = true, resting = true, dimmed = false)) s.onSkipped(0.1f) else { draws++; s.onRendered() }
+        }
+        assertTrue("draws=$draws", draws in 30..36)
+    }
+
+    @Test
+    fun `a dimmed sleeper is drawn less often still`() {
+        val s = FrameSkipper()
+        s.onRendered()
+        var draws = 0
+        repeat(100) {
+            if (s.mayDefer(0.1f, asleep = true, resting = true, dimmed = true)) s.onSkipped(0.1f) else { draws++; s.onRendered() }
+        }
+        assertTrue("draws=$draws", draws in 14..18)
+    }
+
+    @Test
+    fun `nothing is deferred while awake, busy or forced`() {
+        val s = FrameSkipper()
+        s.onRendered()
+        assertFalse(s.mayDefer(0.1f, asleep = false, resting = true, dimmed = false))
+        assertFalse(s.mayDefer(0.1f, asleep = true, resting = false, dimmed = false))
+        s.force()
+        assertFalse(s.mayDefer(0.1f, asleep = true, resting = true, dimmed = true))
+    }
+
+    @Test
     fun firstFrameIsForcedAndSkippedTimeIsCarried() {
         val s = FrameSkipper()
         assertTrue(s.forced)
