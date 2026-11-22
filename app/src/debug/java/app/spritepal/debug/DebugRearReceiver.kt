@@ -16,13 +16,19 @@ import kotlinx.coroutines.launch
  * Debug-build-only driver, so the rear side can be exercised from a computer:
  *
  *   adb shell am broadcast -n app.spritepal/.debug.DebugRearReceiver -a app.spritepal.debug.REAR \
- *       --es cmd <status|grant|start|stop|push|diag|remove-xiaomi|restore-xiaomi> \
+ *       --es cmd <status|grant|start|stop|push|diag|remove-xiaomi|restore-xiaomi|action> \
  *       [--ei display <id>]   # override the rear display id (persisted; --ei display -1 clears)
  *       [--es config '<json>']
+ *       [--es id <actionId>]  # for cmd action: run that registered action, e.g. camera or wake
  *
  * The config is a rear document ({"dimAfterMinutes":5,"gestures":{...},"pages":{"pet":{...}}})
  * or, as in older notes, the flat creature settings ({"spriteId":"0006","worldScale":4}), which
- * are read as the default page's. Results go to logcat under the tag SpritePal/Debug.
+ * are read as the default page's. Results go to logcat under the tag SpritePal/Debug; what the
+ * action did goes to SpritePal/Controller.
+ *
+ * The emulator has no camera for the camera action. A debug build opens a stand-in instead when
+ * one is named: `adb shell setprop debug.spritepal.camera com.android.settings/.Settings`
+ * (`setprop debug.spritepal.camera ""` to clear). Release builds ignore it.
  */
 class DebugRearReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -40,6 +46,12 @@ class DebugRearReceiver : BroadcastReceiver() {
             "start" -> RearController.start(ctx, config).also { log("start ${config.toJson()}") }
             "stop" -> RearController.stop(ctx).also { log("stop") }
             "push" -> RearController.pushConfig(ctx, config).also { log("push ${config.toJson()}") }
+            "action" -> when (val id = intent.getStringExtra("id")) {
+                null -> log("action: --es id <actionId> missing; registered: ${RearKit.registry.actions.map { it.id }}")
+                else -> RearController.runAction(ctx, id).also {
+                    log("action $id (available: ${RearKit.registry.action(id)?.isAvailable(ctx)})")
+                }
+            }
             "diag", "remove-xiaomi", "restore-xiaomi" -> {
                 val pending = goAsync()
                 scope.launch {

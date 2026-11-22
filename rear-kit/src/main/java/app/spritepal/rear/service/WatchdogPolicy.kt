@@ -13,8 +13,11 @@ internal sealed interface TickStep {
     /** An explicit start is still waiting to be served: place the panel and wake the display. */
     data object PlaceAndWake : TickStep
 
-    /** Check the panel and repair it as allowed. */
-    data class Ensure(val allowRelaunch: Boolean, val recoverCovered: Boolean) : TickStep
+    /**
+     * Check the panel and repair it as allowed. Whether the display is lent is not decided here:
+     * the lent-to apps go to the shell with the step (see [RearLend.guests]).
+     */
+    data class Ensure(val allowRelaunch: Boolean) : TickStep
 }
 
 internal object WatchdogPolicy {
@@ -25,17 +28,13 @@ internal object WatchdogPolicy {
 
     /**
      * [wakeRequestedAtMs] is 0 when no explicit start is pending. [ignoreCooldown]: relaunch even
-     * if one happened recently (after a lock, a known one-off cause). [lent]: the rear display is
-     * lent to another app, so a covered panel is left covered.
+     * if one happened recently (after a lock, a known one-off cause).
      */
-    fun plan(nowMs: Long, wakeRequestedAtMs: Long, lastPlaceAtMs: Long, ignoreCooldown: Boolean, lent: Boolean): TickStep =
+    fun plan(nowMs: Long, wakeRequestedAtMs: Long, lastPlaceAtMs: Long, ignoreCooldown: Boolean): TickStep =
         if (wakeRequestedAtMs != 0L && nowMs - wakeRequestedAtMs < WAKE_WINDOW_MS) {
             TickStep.PlaceAndWake
         } else {
-            TickStep.Ensure(
-                allowRelaunch = ignoreCooldown || nowMs - lastPlaceAtMs >= RELAUNCH_COOLDOWN_MS,
-                recoverCovered = !lent,
-            )
+            TickStep.Ensure(allowRelaunch = ignoreCooldown || nowMs - lastPlaceAtMs >= RELAUNCH_COOLDOWN_MS)
         }
 
     /** The step relaunched the panel, so the cooldown starts now. */
@@ -44,56 +43,104 @@ internal object WatchdogPolicy {
     /** The panel is on the rear display and on top. */
     fun onTop(result: String): Boolean = result == "ensure: ok"
 
-    /** The panel is covered on a lent display, and was left so. */
-    fun coveredWhileLent(result: String): Boolean = result == RearUserService.COVERED_LENT
+    /** Only the apps the display is lent to show on it, and the panel was left alone. */
+    fun guestInFront(result: String): Boolean = result == RearUserService.GUEST_IN_FRONT
 
     /** Results that repeat every tick in a steady state and would flood the log. */
-    fun quiet(result: String): Boolean = onTop(result) || coveredWhileLent(result)
+    fun quiet(result: String): Boolean = onTop(result) || guestInFront(result)
 
     fun status(result: String): PanelStatus =
         if (result.contains("FAILED") || result.contains("stuck")) PanelStatus.TROUBLE else PanelStatus.ON
 }
 
 /**
- * The rear display lent to another app by a [app.spritepal.rear.RearAction] (see
- * `RearActionScope.lendRear`). The lend ends when the panel is seen on top again after having
- * been covered, when [end] is called (lock), or after [graceMs] if the other app never covered
- * the panel at all (it failed to start). Thread-safe.
+ * The rear display lent by a [app.spritepal.rear.RearAction] to other apps, its guests (see
+ * `RearActionScope.lendRear`): the camera and its gallery, say. Pure and thread-safe; the
+ * [Watchdog] feeds it what the shell saw and runs what it hands back. [T] is the action's
+ * clean-up for when the display comes back.
+ *
+ * While lent, the watchdog passes [guests] to the shell, which leaves the panel alone as long as
+ * only guests show on the rear display; any other app covering the panel is still recovered.
+ *
+ * The lend ends:
+ *  - when a guest has been seen in front and then no longer is (the user closed the camera):
+ *    [observe] returns [LendChange.Ended] with the clean-up, exactly once;
+ *  - when no guest has shown up within [graceMs] (the app failed to start): [expire], no clean-up,
+ *    since nothing of the guest's reached the rear display;
+ *  - on a lock: [end] returns [LendChange.Ended] with the clean-up (the guest is closed and the panel takes the display
+ *    back, so what the user sees after the lock is the panel);
+ *  - on a stop: [drop], no clean-up (the guest is what the user is using; it stays as it is).
+ * A new [start] replaces a running lend.
  */
-internal class RearLend(private val graceMs: Long = GRACE_MS) {
+internal class RearLend<T : Any>(private val graceMs: Long = GRACE_MS) {
     private var startedAt: Long? = null
-    private var seenCovered = false
+    private var guests: Set<String> = emptySet()
+    private var guestSeen = false
+    private var onReturn: T? = null
 
     @Synchronized
-    fun start(nowMs: Long) {
+    fun start(nowMs: Long, guests: Set<String>, onReturn: T?) {
+        require(guests.isNotEmpty()) { "a lend needs at least one guest" }
         startedAt = nowMs
-        seenCovered = false
+        this.guests = guests
+        this.onReturn = onReturn
+        guestSeen = false
     }
 
+    /** True exactly once, when a lend whose guest never showed up runs out at [nowMs]. */
     @Synchronized
-    fun end() {
-        startedAt = null
-        seenCovered = false
-    }
-
-    @Synchronized
-    fun active(nowMs: Long): Boolean {
+    fun expire(nowMs: Long): Boolean {
         val since = startedAt ?: return false
-        if (!seenCovered && nowMs - since >= graceMs) {
-            end()
-            return false
-        }
+        if (guestSeen || nowMs - since < graceMs) return false
+        clear()
         return true
     }
 
-    /** After each watchdog step: what the shell saw. */
+    /** The apps the display is lent to now; empty when it is not lent. */
     @Synchronized
-    fun observe(coveredWhileLent: Boolean, onTop: Boolean) {
-        if (startedAt == null) return
-        if (coveredWhileLent) seenCovered = true else if (onTop && seenCovered) end()
+    fun guests(): Set<String> = guests
+
+    /** After each watchdog step: whether only guests showed on the rear display. */
+    @Synchronized
+    fun observe(guestInFront: Boolean): LendChange<T>? {
+        if (startedAt == null) return null
+        return when {
+            guestInFront && !guestSeen -> {
+                guestSeen = true
+                LendChange.GuestArrived
+            }
+            !guestInFront && guestSeen -> LendChange.Ended(onReturn).also { clear() }
+            else -> null
+        }
+    }
+
+    /** The phone was locked: a running lend ends (null when none was running). */
+    @Synchronized
+    fun end(): LendChange.Ended<T>? {
+        if (startedAt == null) return null
+        return LendChange.Ended(onReturn).also { clear() }
+    }
+
+    /** The panel was stopped: forget the lend without cleaning up. */
+    @Synchronized
+    fun drop() = clear()
+
+    private fun clear() {
+        startedAt = null
+        guests = emptySet()
+        guestSeen = false
+        onReturn = null
     }
 
     companion object {
         const val GRACE_MS = 15_000L
     }
+}
+
+internal sealed interface LendChange<out T> {
+    /** A guest showed on the rear display for the first time in this lend. */
+    data object GuestArrived : LendChange<Nothing>
+
+    /** The lend is over (the guest left, or the phone was locked): run [onReturn], if the action gave one. */
+    data class Ended<T>(val onReturn: T?) : LendChange<T>
 }

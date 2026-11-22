@@ -99,6 +99,11 @@ sealed interface PetEvent {
     data object Shake : PetEvent
     /** A charger was connected. */
     data object PlugIn : PetEvent
+    /**
+     * Something at world x [x] wants a moment's attention (a swipe across the screen that set
+     * something off): the pet looks that way with a small hop.
+     */
+    data class Notice(val x: Float) : PetEvent
 }
 
 /** The pet's behaviour. Deterministic for a given seed and sequence of calls. */

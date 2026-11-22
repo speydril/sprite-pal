@@ -114,6 +114,18 @@ object RearController {
         }
     }
 
+    /**
+     * Run the registered [RearAction] [actionId] as a gesture would, minus the page's feedback.
+     * Skipped (and logged) when it is unknown or unavailable, the panel is off or Shizuku is not
+     * ready.
+     */
+    fun runAction(context: Context, actionId: String) {
+        val ctx = sync(context)
+        RearLog.record("action $actionId requested from the main process")
+        runCatching { PanelService.requestAction(ctx, actionId) }
+            .onFailure { RearLog.record("action $actionId: could not reach the panel service: $it") }
+    }
+
     /** The last document handed to [start] or [pushConfig] (older saved forms migrated). */
     fun savedConfig(context: Context): RearConfig = PanelState.savedConfig(sync(context))
 

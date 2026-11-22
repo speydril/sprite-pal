@@ -83,6 +83,67 @@ object ShellParsers {
         return oursHidden && otherVisible
     }
 
+    /** Any task line of `am stack list`, whoever it belongs to. Packages are null for "unknown". */
+    data class TaskEntry(
+        val taskId: Int,
+        val rootTaskId: Int,
+        val displayId: Int,
+        val basePackage: String?,
+        val topPackage: String?,
+        val visible: Boolean?,
+    ) {
+        /** What the task shows: its top activity's app, else its base activity's. */
+        val shownPackage: String? get() = topPackage ?: basePackage
+
+        fun belongsTo(pkg: String): Boolean = basePackage == pkg || topPackage == pkg
+    }
+
+    /** Every task line in `am stack list` output that sits under a root-task header. */
+    fun parseTasks(stackList: String): List<TaskEntry> {
+        val out = mutableListOf<TaskEntry>()
+        var rootId = -1
+        var displayId = -1
+        for (line in stackList.lineSequence()) {
+            val header = ROOT_HEADER.find(line)
+            if (header != null) {
+                rootId = header.groupValues[1].toInt()
+                displayId = header.groupValues[2].toInt()
+                continue
+            }
+            val t = TASK_LINE.find(line) ?: continue
+            if (displayId < 0) continue
+            val rest = t.groupValues[3]
+            out += TaskEntry(
+                taskId = t.groupValues[1].toInt(),
+                rootTaskId = rootId,
+                displayId = displayId,
+                basePackage = packageOfComponent(t.groupValues[2]),
+                topPackage = TOP_ACTIVITY.find(rest)?.groupValues?.get(1)?.let(::packageOfComponent),
+                visible = VISIBLE.find(rest)?.groupValues?.get(1)?.toBooleanStrict(),
+            )
+        }
+        return out
+    }
+
+    /** The apps whose tasks are visible on [displayId] right now (what the user sees there). */
+    fun visiblePackagesOn(stackList: String, displayId: Int): Set<String> =
+        parseTasks(stackList).filter { it.displayId == displayId && it.visible == true }.mapNotNull { it.shownPackage }.toSet()
+
+    /** Every task of [pkg] (base or top activity), on any display. */
+    fun packageTasks(stackList: String, pkg: String): List<TaskEntry> = parseTasks(stackList).filter { it.belongsTo(pkg) }
+
+    /**
+     * The root tasks that hold tasks of [pkg] and nothing else, so `am stack remove` on them
+     * takes nothing of another app's with it (a split-screen root, say, is left alone).
+     */
+    fun rootTasksOnlyOf(stackList: String, pkg: String): List<Int> =
+        parseTasks(stackList).groupBy { it.rootTaskId }
+            .filterValues { tasks -> tasks.all { it.belongsTo(pkg) } }
+            .keys.toList()
+
+    private fun packageOfComponent(component: String): String? =
+        component.substringBefore('/', "").takeIf { it.isNotEmpty() }
+
     /** The task to act on: one already on [preferDisplay] if there is one, else the first. */
     fun pickTask(tasks: List<TaskLocation>, preferDisplay: Int): TaskLocation? =
         tasks.firstOrNull { it.displayId == preferDisplay } ?: tasks.firstOrNull()
@@ -131,6 +192,14 @@ object ShellParsers {
     fun amStartFailed(output: String): Boolean =
         output.lineSequence().any { it.trimStart().startsWith("Error") } ||
             output.contains("Exception")
+
+    /**
+     * Command output folded onto one line for the log: blank lines, the "Starting: Intent ..."
+     * echo and stack frames dropped, the rest joined with " | ".
+     */
+    fun oneLine(output: String): String = output.lineSequence().map { it.trim() }
+        .filter { it.isNotEmpty() && !it.startsWith("Starting:") && !it.startsWith("at ") }
+        .joinToString(" | ")
 
     /** POSIX single-quote [arg] for display/copy-paste ("it's" -> 'it'\''s'). */
     fun shellQuote(arg: String): String {

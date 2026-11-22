@@ -208,6 +208,19 @@ class FramePacerTest {
 }
 
 class PaceGovernorTest {
+    @Test
+    fun `a sleeper's particles do not keep the loop at full rate`() {
+        val g = PaceGovernor()
+        val asleep = PetFrame(50f, 100f, SpritePose(), false, Activity.SLEEPING)
+        // Ten seconds asleep with a Zzz spawned every 2.5 s.
+        repeat(100) { i -> g.onStep(0.1f, asleep, fxSpawned = i % 25 == 0, fingerDown = false) }
+        assertFalse(g.active)
+        // The same particles from an awake creature do.
+        val idle = asleep.copy(activity = Activity.IDLE)
+        g.onStep(0.1f, idle, fxSpawned = true, fingerDown = false)
+        assertTrue(g.active)
+    }
+
     private fun frame(x: Float, activity: Activity = Activity.IDLE, breath: Int = 0) =
         PetFrame(x, 100f, SpritePose(breath = breath), false, activity)
 

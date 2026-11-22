@@ -8,10 +8,12 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
-    <!-- Package visibility: Shizuku (setup state) and Xiaomi's rear launcher (present/moved aside). -->
+    <!-- Package visibility: Shizuku (setup state), Xiaomi's rear launcher (present/moved aside) and
+         Xiaomi's camera (the built-in camera action is offered only where it exists). -->
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
         <package android:name="com.xiaomi.subscreencenter" />
+        <package android:name="com.android.camera" />
     </queries>
 
     <application>

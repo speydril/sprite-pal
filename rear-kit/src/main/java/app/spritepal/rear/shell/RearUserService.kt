@@ -81,8 +81,16 @@ class RearUserService(context: Context) : IRearService.Stub() {
     }
 
     @Synchronized
-    override fun ensureOnRear(displayId: Int, configJson: String?, allowRelaunch: Boolean, recoverCovered: Boolean): String {
-        val state = panelState(displayId)
+    override fun ensureOnRear(displayId: Int, configJson: String?, allowRelaunch: Boolean, guests: Array<String>?): String {
+        val stacks = run("am", "stack", "list")
+        // An action lent the display to these apps (the camera and its gallery): while only they
+        // show there, the panel is left alone whatever state it is in. Checked first, because a
+        // relaunch or a move-back would put the panel over them. Our own package never counts.
+        val showing = ShellParsers.visiblePackagesOn(stacks, displayId) - pkg
+        if (!guests.isNullOrEmpty() && showing.isNotEmpty() && guests.toSet().containsAll(showing)) {
+            return GUEST_IN_FRONT // not noted, it would flood the log
+        }
+        val state = panelState(displayId, stacks)
         val task = state.task
         return when (state.what) {
             Panel.UP -> "ensure: ok" // not noted, it would flood the log
@@ -92,13 +100,12 @@ class RearUserService(context: Context) : IRearService.Stub() {
                 if (allowRelaunch) "ensure: $why, relaunching -> " + place(displayId, configJson, false)
                 else note("ensure: $why, relaunch on cooldown")
             }
-            Panel.COVERED -> when {
-                // An action handed the display to another app (a camera, say): leave it there.
-                !recoverCovered -> COVERED_LENT // not noted, it would flood the log
-                // Something else (Xiaomi's rear launcher) came up over the panel. Same cooldown
-                // as a relaunch, so a system that keeps doing this is not fought every tick.
-                allowRelaunch -> "ensure: covered by another app, relaunching -> " + place(displayId, configJson, false)
-                else -> note("ensure: covered by another app, relaunch on cooldown")
+            // Something that is not a guest (Xiaomi's rear launcher, say) came up over the panel.
+            // Same cooldown as a relaunch, so a system that keeps doing this is not fought every tick.
+            Panel.COVERED -> {
+                val by = showing.sorted().joinToString().ifEmpty { "?" }
+                if (allowRelaunch) "ensure: covered by another app ($by), relaunching -> " + place(displayId, configJson, false)
+                else note("ensure: covered by another app ($by), relaunch on cooldown")
             }
             Panel.ELSEWHERE -> {
                 run("am", "display", "move-stack", task!!.rootTaskId.toString(), displayId.toString())
@@ -147,6 +154,39 @@ class RearUserService(context: Context) : IRearService.Stub() {
         return note("${if (ok) "ok" else "FAILED"}: restore $XIAOMI_REAR_APP: ${out.take(100)}; unsuspend: ${lifted.take(100)}")
     }
 
+    @Synchronized
+    override fun startCamera(displayId: Int): String {
+        val component = camera()
+        val out = run("am", "start", "--display", displayId.toString(), "-f", CameraTarget.START_FLAGS, "-n", component)
+        return note(
+            if (ShellParsers.amStartFailed(out)) "camera: FAILED to start $component on display $displayId: ${ShellParsers.oneLine(out).take(240)}"
+            else "camera: started $component on display $displayId",
+        )
+    }
+
+    @Synchronized
+    override fun closeCamera(): String {
+        val camPkg = CameraTarget.packageOf(camera())
+        val stacks = run("am", "stack", "list")
+        val tasks = ShellParsers.packageTasks(stacks, camPkg).map { it.taskId }
+        // Answering Back, the camera only moves its task back: its tasks, the front-screen half
+        // included, stay alive and that half would wait on the front screen next time. Remove
+        // them, then kill what is left (am kill only touches a process in the background).
+        // Found by Magic Rear (MIT), which does the same.
+        val roots = ShellParsers.rootTasksOnlyOf(stacks, camPkg)
+        roots.forEach { run("am", "stack", "remove", it.toString()) }
+        run("am", "kill", camPkg)
+        val left = ShellParsers.packageTasks(run("am", "stack", "list"), camPkg).map { it.taskId }
+        return note(
+            "camera: closed $camPkg, tasks $tasks, removed roots $roots, killed" +
+                if (left.isEmpty()) "" else "; still there: $left",
+        )
+    }
+
+    /** The camera component: fixed, unless a debug build names a stand-in (see CameraTarget). */
+    private fun camera(): String =
+        CameraTarget.component(if (debuggable) run("getprop", CameraTarget.DEBUG_PROPERTY) else null)
+
     override fun diagnostics(): String = buildString {
         appendLine("shell uid=${Process.myUid()} pid=${Process.myPid()}")
         val stacks = run("am", "stack", "list")
@@ -185,8 +225,7 @@ class RearUserService(context: Context) : IRearService.Stub() {
 
     private class PanelState(val what: Panel, val task: ShellParsers.TaskLocation?)
 
-    private fun panelState(displayId: Int): PanelState {
-        val stacks = run("am", "stack", "list")
+    private fun panelState(displayId: Int, stacks: String = run("am", "stack", "list")): PanelState {
         val task = ShellParsers.pickTask(ShellParsers.findTasks(stacks, pkg, cls), displayId)
         val what = when {
             task == null -> Panel.GONE
@@ -247,8 +286,8 @@ class RearUserService(context: Context) : IRearService.Stub() {
         private const val TAG = "SpritePal/Shell"
         const val XIAOMI_REAR_APP = "com.xiaomi.subscreencenter"
         private const val MILLET_KEY = "MILLET_NO_RESTRICT_APP"
-        /** What ensureOnRear says when the panel is covered on a lent display. */
-        const val COVERED_LENT = "ensure: covered, lent"
+        /** What ensureOnRear says while only the apps the display is lent to show there. */
+        const val GUEST_IN_FRONT = "ensure: guest in front, lent"
         /** The rear activity's process, as its manifest entry names it (android:process=":rear"). */
         private const val REAR_PROCESS_SUFFIX = ":rear"
     }

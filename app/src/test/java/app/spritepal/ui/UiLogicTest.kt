@@ -159,16 +159,16 @@ class UiLogicTest {
 
     // ---------------------------------------------------------------------------- gestures
 
-    @Test fun `gesture rows offer nothing first, then every action in registry order`() {
-        assertEquals(listOf(null, "wake", "camera"), gestureChoices(listOf("wake", "camera")))
-        assertEquals(listOf<String?>(null), gestureChoices(emptyList()))
+    @Test fun `gesture rows offer nothing first, then every available action in registry order`() {
+        assertEquals(listOf(null, "wake", "camera"), gestureChoices(listOf("wake", "camera"), bound = null))
+        assertEquals(listOf(null, "wake", "camera"), gestureChoices(listOf("wake", "camera"), bound = "camera"))
+        assertEquals(listOf<String?>(null), gestureChoices(emptyList(), bound = null))
     }
 
-    @Test fun `a gesture bound to an action this build lacks shows as nothing`() {
-        val ids = listOf("wake")
-        assertEquals("wake", gestureChoice("wake", ids))
-        assertNull(gestureChoice("camera", ids))
-        assertNull(gestureChoice(null, ids))
+    @Test fun `a gesture bound to an action that is not available here keeps it as a last choice`() {
+        // The camera saved on a phone that has none (or an id this build does not know).
+        assertEquals(listOf(null, "wake", "camera"), gestureChoices(listOf("wake"), bound = "camera"))
+        assertEquals(listOf(null, "wake", "zoom"), gestureChoices(listOf("wake"), bound = "zoom"))
     }
 
     // ---------------------------------------------------------------------------- background

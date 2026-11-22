@@ -192,4 +192,86 @@ class ShellParsersTest {
     fun `visible apps on another display do not count as covering`() {
         assertFalse(ShellParsers.coveredOn(coveredOnPhone, "app.spritepal", "app.spritepal.rear.RearActivity", 2))
     }
+
+    // ------------------------------------------------------------------ the camera's tasks
+
+    private val standIn = "com.android.settings"
+
+    @Test
+    fun `what shows on the rear display while the guest is in front is the guest only`() {
+        assertEquals(setOf(standIn), ShellParsers.visiblePackagesOn(Fixtures.STACK_GUEST_IN_FRONT, 2))
+        // And the panel counts as covered there, which is why the shell checks guests first.
+        assertTrue(ShellParsers.coveredOn(Fixtures.STACK_GUEST_IN_FRONT, pkg, cls, 2))
+        // The front screen shows our settings screen, not the guest.
+        assertEquals(setOf(pkg), ShellParsers.visiblePackagesOn(Fixtures.STACK_GUEST_IN_FRONT, 0))
+    }
+
+    @Test
+    fun `a guest moved back no longer shows, but its task is still there to remove`() {
+        assertEquals(setOf(pkg), ShellParsers.visiblePackagesOn(Fixtures.STACK_GUEST_MOVED_BACK, 2))
+        assertFalse(ShellParsers.coveredOn(Fixtures.STACK_GUEST_MOVED_BACK, pkg, cls, 2))
+        val left = ShellParsers.packageTasks(Fixtures.STACK_GUEST_MOVED_BACK, standIn)
+        assertEquals(listOf(134), left.map { it.taskId })
+        assertEquals(listOf(134), ShellParsers.rootTasksOnlyOf(Fixtures.STACK_GUEST_MOVED_BACK, standIn))
+    }
+
+    @Test
+    fun `another app over the lent display is not a guest`() {
+        assertEquals(setOf("com.google.android.deskclock"), ShellParsers.visiblePackagesOn(Fixtures.STACK_FOREIGN_OVER_GUEST, 2))
+        assertTrue(ShellParsers.coveredOn(Fixtures.STACK_FOREIGN_OVER_GUEST, pkg, cls, 2))
+    }
+
+    @Test
+    fun `task lines are read whoever owns them, unknown ones included`() {
+        val tasks = ShellParsers.parseTasks(Fixtures.STACK_FOREIGN_OVER_GUEST)
+        assertEquals(listOf(136, 135, 132, 131, 2, 4, 5), tasks.map { it.taskId })
+        val clock = tasks.first()
+        assertEquals(ShellParsers.TaskEntry(136, 136, 2, "com.google.android.deskclock", "com.google.android.deskclock", true), clock)
+        val unknown = tasks.single { it.taskId == 4 }
+        assertEquals(ShellParsers.TaskEntry(4, 3, 0, null, null, false), unknown)
+        assertNull(unknown.shownPackage)
+    }
+
+    // Synthetic, in the format captured on the 18 Pro above: Xiaomi's camera on the rear with the
+    // gallery on top of its task, its companion task on the front screen, and a split-screen root
+    // on the front that holds a camera task beside another app's.
+    private val cameraOnPhone = """
+        RootTask id=990 bounds=[0,0][912,596] displayId=1 userId=0
+          taskId=990: com.android.camera/com.android.camera.Camera bounds=[0,0][912,596] userId=0 visible=true topActivity=ComponentInfo{com.miui.gallery/com.miui.gallery.activity.ExternalPhotoPageActivity}
+        RootTask id=976 bounds=[0,0][912,596] displayId=1 userId=0
+          taskId=976: app.spritepal/app.spritepal.rear.RearActivity bounds=[0,0][912,596] userId=0 visible=false topActivity=ComponentInfo{app.spritepal/app.spritepal.rear.RearActivity}
+        RootTask id=991 bounds=[0,0][1120,2436] displayId=0 userId=0
+          taskId=991: com.android.camera/com.android.camera.RearScreenCompanion bounds=[0,0][1120,2436] userId=0 visible=true topActivity=ComponentInfo{com.android.camera/com.android.camera.RearScreenCompanion}
+        RootTask id=12 bounds=[0,0][1120,2436] displayId=0 userId=0
+          taskId=995: com.android.camera/com.android.camera.Camera bounds=[0,0][1120,1218] userId=0 visible=false
+          taskId=996: com.android.chrome/com.google.android.apps.chrome.Main bounds=[0,1218][1120,2436] userId=0 visible=false
+    """.trimIndent()
+
+    @Test
+    fun `the gallery on top of the camera's task is what shows, and both count as the camera`() {
+        assertEquals(setOf("com.miui.gallery"), ShellParsers.visiblePackagesOn(cameraOnPhone, 1))
+        val guests = CameraTarget.guests(CameraTarget.COMPONENT)
+        assertTrue(guests.containsAll(ShellParsers.visiblePackagesOn(cameraOnPhone, 1)))
+    }
+
+    @Test
+    fun `every camera task is found, but a root shared with another app is never removed`() {
+        assertEquals(listOf(990, 991, 995), ShellParsers.packageTasks(cameraOnPhone, "com.android.camera").map { it.taskId })
+        assertEquals(listOf(990, 991), ShellParsers.rootTasksOnlyOf(cameraOnPhone, "com.android.camera"))
+        assertTrue(ShellParsers.packageTasks(cameraOnPhone, "com.android.cam").isEmpty())
+    }
+
+    @Test
+    fun `command output folds onto one line for the log`() {
+        // Captured on the emulator: the shell starting a stand-in activity that is not exported.
+        val refused = "Starting: Intent { flg=0x30a08000 cmp=com.android.settings/.SubSettings }\n\n" +
+            "Exception occurred while executing 'start':\n" +
+            "java.lang.SecurityException: Permission Denial: starting Intent { flg=0x30a08000 cmp=com.android.settings/.SubSettings } from null (pid=24926, uid=2000) not exported from uid 1000\n" +
+            "\tat com.android.server.wm.ActivityTaskSupervisor.checkStartAnyActivityPermission(ActivityTaskSupervisor.java:1243)\n"
+        assertTrue(ShellParsers.amStartFailed(refused))
+        assertEquals(
+            "Exception occurred while executing 'start': | java.lang.SecurityException: Permission Denial: starting Intent { flg=0x30a08000 cmp=com.android.settings/.SubSettings } from null (pid=24926, uid=2000) not exported from uid 1000",
+            ShellParsers.oneLine(refused),
+        )
+    }
 }

@@ -1,5 +1,6 @@
 package app.spritepal.rear
 
+import app.spritepal.rear.service.CameraRearAction
 import app.spritepal.rear.service.WakeRearAction
 
 /**
@@ -7,8 +8,9 @@ import app.spritepal.rear.service.WakeRearAction
  *
  *     RearKit.registry.register(MyPage()).register(MyAction)
  *
- * The built-in actions are registered already.
+ * The built-in actions are registered already: "wake" (light the rear display) and "camera"
+ * (open the phone's camera there; available only where that camera exists).
  */
 object RearKit {
-    val registry: RearRegistry = RearRegistry().register(WakeRearAction)
+    val registry: RearRegistry = RearRegistry().register(WakeRearAction).register(CameraRearAction)
 }

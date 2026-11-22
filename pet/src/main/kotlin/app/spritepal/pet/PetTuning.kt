@@ -76,6 +76,9 @@ object PetTuning {
     // Tap reactions
     const val HAPPY_HOP_SEC = 0.35f
     const val HAPPY_HOP_HEIGHT_PX = 5f
+    /** A swipe that set something off (PetEvent.Notice): one quick hop, looking that way. */
+    const val NOTICE_HOP_SEC = 0.3f
+    const val NOTICE_HOP_HEIGHT_PX = 4f
     const val ANNOY_TAPS = 4
     const val ANNOY_WINDOW_SEC = 2f
     const val ANNOY_SEC = 0.8f

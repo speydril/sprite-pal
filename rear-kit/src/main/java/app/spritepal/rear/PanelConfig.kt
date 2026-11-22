@@ -6,8 +6,14 @@ import org.json.JSONObject
 enum class ShellGesture(
     /** Its key in the stored settings. Never change it. */
     val key: String,
+    /**
+     * The [RearAction.id] this gesture runs for a user who never chose anything for it, if that
+     * action is registered and available; null for nothing.
+     */
+    val defaultActionId: String? = null,
 ) {
-    SWIPE_LEFT("swipeLeft"),
+    /** Opens the camera by default, as on Xiaomi's own rear screen. */
+    SWIPE_LEFT("swipeLeft", defaultActionId = "camera"),
     SWIPE_RIGHT("swipeRight"),
 }
 
@@ -26,15 +32,25 @@ data class PanelConfig(
      * A rear screen that was already dark at the lock is left dark.
      */
     val stayOnWhenLocked: Boolean = true,
-    /** The [RearAction.id] each gesture runs. A gesture that is absent does nothing. */
+    /**
+     * What the user chose for each gesture: a [RearAction.id], or "" for an explicit "nothing".
+     * A gesture that is absent was never chosen and gets its [ShellGesture.defaultActionId].
+     */
     val gestures: Map<ShellGesture, String> = emptyMap(),
 ) {
-    /** The action id bound to [gesture], or null for none. */
-    fun actionFor(gesture: ShellGesture): String? = gestures[gesture]?.takeIf { it.isNotBlank() }
+    /**
+     * The action id [gesture] runs, or null for none: the user's choice (even one that is not
+     * available here; the caller checks before running it), or for a gesture never chosen its
+     * default when [isAvailable] says that can run here.
+     */
+    fun actionFor(gesture: ShellGesture, isAvailable: (actionId: String) -> Boolean): String? {
+        val chosen = gestures[gesture] ?: return gesture.defaultActionId?.takeIf(isAvailable)
+        return chosen.ifBlank { null }
+    }
 
-    /** A copy with [gesture] bound to [actionId], or unbound when that is null or blank. */
+    /** A copy with the user's choice of [actionId] for [gesture]; null or blank = "nothing", kept as such. */
     fun withGesture(gesture: ShellGesture, actionId: String?): PanelConfig =
-        copy(gestures = if (actionId.isNullOrBlank()) gestures - gesture else gestures + (gesture to actionId))
+        copy(gestures = gestures + (gesture to actionId.orEmpty().trim()))
 
     fun toJson(): String = toJsonObject().toString()
 
@@ -70,9 +86,12 @@ data class PanelConfig(
          */
         internal fun fromJsonObject(o: JSONObject): PanelConfig {
             val d = PanelConfig()
+            // An absent key is a gesture never chosen; "" an explicit "nothing" (older builds wrote
+            // nothing at all for that, so their documents read as never chosen). Unknown keys and
+            // values that are not strings are dropped.
             val g = o.optJSONObject(KEY_GESTURES)
             val gestures = if (g == null) emptyMap() else ShellGesture.entries
-                .mapNotNull { gesture -> g.optString(gesture.key, "").takeIf { it.isNotBlank() }?.let { gesture to it } }
+                .mapNotNull { gesture -> (g.opt(gesture.key) as? String)?.let { gesture to it.trim() } }
                 .toMap()
             return PanelConfig(
                 pageId = o.optString(KEY_PAGE, d.pageId),

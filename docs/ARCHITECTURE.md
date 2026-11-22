@@ -58,12 +58,17 @@ in the config broadcast, and saved by the kit (`PanelState`) for relaunches, the
 
 ```json
 {"page": "", "dimAfterMinutes": 5, "stayOnWhenLocked": true,
- "gestures": {"swipeLeft": "wake"},
+ "gestures": {"swipeRight": "wake", "swipeLeft": ""},
  "pages": {"pet": {"spriteId": "0025", "shiny": false, "female": false, "worldScale": 3, "background": "auto"}}}
 ```
 
 The kit reads the top-level keys (`PanelConfig`). Each page gets its own entry of `pages` as JSON
 text and nothing else. Every field has a default, unknown fields are ignored, values are clamped.
+
+`gestures` holds what the user chose: an action id, or `""` for an explicit "nothing". A gesture
+with no key was never chosen and runs its `ShellGesture.defaultActionId` when that action is
+registered and available (swipe left: `camera`, as on Xiaomi's own rear screen). Builds before the
+camera wrote nothing for "Nothing", so their `"gestures":{}` reads as never chosen.
 
 Older builds saved one flat document (`{"spriteId": ..., "dimAfterMinutes": ..., ...}`). A
 document without `pages` is read as that: the panel keys are where they always were, and the rest
@@ -87,7 +92,8 @@ hidden, keep-screen-on only while on the rear display, MIUI double-tap opt-out. 
 
 **Watchdog.** Every 6 s (`WatchdogPolicy.TICK_MS`) `Watchdog.tick` asks the shell
 `ensureOnRear`: moved to another display, moved back; gone, or covered by another app's visible
-task, relaunched at most once per 15 s; never woken. Each shell call re-checks "still on" first,
+task, relaunched at most once per 15 s (unless the display is lent to that app, see below); never
+woken. Each shell call re-checks "still on" first,
 and `RearController.stop` removes the task after 1.5 s in case a relaunch was in flight.
 
 **Lock.** On the front screen turning off, `LockRelight` notes whether the rear was lit; 0.7 s
@@ -96,30 +102,56 @@ cooldown and wakes the rear if it is not on. A rear that was already dark stays 
 
 **Gestures and actions.** `SwipeRecognizer` (all thresholds in `SwipeThresholds`) recognises a
 quick horizontal swipe that starts where the page does not claim the touch and outside the Back
-band and the bottom strip. The page gets `ACTION_CANCEL`, and the action bound to the gesture in
-`PanelConfig.gestures` is requested from the main process, where `ActionRunner` checks it
-(`ActionDispatch`: known id, panel on, Shizuku ready) and runs it, one at a time.
+band and the bottom strip. The page gets `ACTION_CANCEL`; `PanelConfig.actionFor` gives the
+action for the gesture (the user's choice, or the default). If that action is available, the
+page's `onGestureAction(gesture, actionId)` runs at once in `:rear` (the creature looks toward the
+swipe and hops: the camera takes a moment to appear) and the action is requested from the main
+process, where `ActionRunner` checks it (`ActionDispatch`: known id, available, panel on, Shizuku
+ready) and runs it, one at a time. A binding to an action that is not available does nothing.
+`RearAction.isAvailable(context)` (default true) also decides what Settings offers.
 
-**Lending the display.** An action that shows another app on the rear (a camera) calls
-`scope.lendRear()` first. Until the panel is seen on top again, or the phone is locked, the
-watchdog leaves a covered panel covered (`RearLend`; it gives up after 15 s if the other app never
-appeared).
+**Lending the display.** An action that shows another app on the rear (the camera) calls
+`scope.lendRear(guests, onReturn)` before starting it. `guests` are the packages that count as
+that app (camera and gallery). Each watchdog tick passes them to the shell's `ensureOnRear`: while
+only guests show on the rear display, nothing is touched (`ensure: guest in front, lent`); any
+other app covering the panel is recovered as usual, lent or not. The policy is `RearLend`, pure
+and unit-tested:
+
+| Event | Lend | `onReturn` |
+|---|---|---|
+| A guest seen in front, then no longer (the user closed it) | ends | runs once, after that tick |
+| No guest within 15 s (it failed to start) | ends | does not run |
+| Phone locked | ends | runs, before the lock's tick: the guest is closed and the panel is what shows after the lock |
+| Panel stopped | dropped | does not run: the guest is left as the user has it |
+| Another app covers the panel | the panel is recovered; that hides the guest, which ends the lend | runs |
+
+The camera's `onReturn` is the shell's `closeCamera`: `am stack remove` for every root task that
+holds only the camera's tasks (its front-screen half included; a root shared with another app is
+left alone), then `am kill`. The lend's progress is logged under `SpritePal/Controller`
+(`lend: ...`).
 
 **Stop.** `RearController.stop` saves "off", broadcasts `ACTION_STOP` (the activity finishes),
 stops the service, and removes any leftover task from the shell side.
 
 ## Recipe: add a rear action
 
-1. Write the action, in the module of the feature it belongs to (a new `:feature-camera`
+The built-in camera action, `rear-kit/src/main/java/app/spritepal/rear/service/CameraRearAction.kt`,
+is the example of everything below.
+
+1. Write the action, in the module of the feature it belongs to (a new `:feature-notes`
    depending on `:rear-kit`, say):
 
    ```kotlin
-   object OpenCameraAction : RearAction {
-       override val id = "camera"                       // stored in settings: never change it
-       override val labelRes = R.string.action_camera   // shown in Settings > Swipes
+   object OpenNotesAction : RearAction {
+       override val id = "notes"                        // stored in settings: never change it
+       override val labelRes = R.string.action_notes    // shown in Settings > Swipes
+       // Offered only where it can work; a PackageManager lookup is fine (add a <queries> entry).
+       override fun isAvailable(context: Context) = hasNotesApp(context)
        override suspend fun run(scope: RearActionScope): String {
-           scope.lendRear()                             // before the camera covers the panel
-           return scope.shell { it.startCamera(scope.displayId) }.getOrElse { "failed: ${it.message}" }
+           // Before the app covers the panel: these packages may sit over it; when they leave,
+           // or on a lock, onReturn tidies up after them.
+           scope.lendRear(setOf(NOTES_PACKAGE)) { s -> s.shell { it.closeNotes() }.getOrElse { "failed: ${it.message}" } }
+           return scope.shell { it.startNotes(scope.displayId) }.getOrElse { "failed: ${it.message}" }
        }
    }
    ```
@@ -131,7 +163,14 @@ stops the service, and removes any leftover task from the shell side.
 3. Register it in `app/src/main/java/app/spritepal/SpritePalApplication.kt`:
    `RearKit.registry.register(OpenCameraAction)`.
 
-It now appears in Settings under both swipes. `RearKit.registry.actions` is the list.
+It now appears in Settings under both swipes wherever it is available. `RearKit.registry.actions`
+is the list. The kit registers `wake` and `camera` itself. A gesture's default for users who never
+chose is `ShellGesture.defaultActionId`. A page may acknowledge a swipe in `onGestureAction`.
+
+To try an action from a computer (debug builds):
+`adb shell am broadcast -n app.spritepal/.debug.DebugRearReceiver -a app.spritepal.debug.REAR --es cmd action --es id <id>`.
+The emulator has no camera; `adb shell setprop debug.spritepal.camera com.android.settings/.Settings`
+makes a debug build open Settings as a stand-in (release builds ignore the property).
 
 ## Recipe: add a rear page
 

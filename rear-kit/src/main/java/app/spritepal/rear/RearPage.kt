@@ -44,6 +44,14 @@ interface RearPageInstance {
      */
     fun claimsTouch(x: Float, y: Float): Boolean = false
 
+    /**
+     * The user just made [gesture] on the page and it is running [actionId] (an available action;
+     * nothing is called for a gesture bound to nothing). The action itself runs in another
+     * process and may take a moment to show (a camera opening), so this is the page's chance to
+     * acknowledge the swipe at once.
+     */
+    fun onGestureAction(gesture: ShellGesture, actionId: String) {}
+
     fun onDestroy() {}
 }
 

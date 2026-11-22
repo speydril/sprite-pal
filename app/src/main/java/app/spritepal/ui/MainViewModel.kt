@@ -40,8 +40,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val pet: StateFlow<PetConfig> = store.pet
     val panel: StateFlow<PanelConfig> = store.panel
-    /** What a gesture can be bound to: every registered action, built-in ones first. */
+    /** Every registered action, built-in ones first. */
     val actions: List<RearAction> = RearKit.registry.actions
+    /** The ids of those that can work on this phone: what a gesture is offered. */
+    val availableActionIds: List<String> = actions.filter { runCatching { it.isAvailable(app) }.getOrDefault(false) }.map { it.id }
     val favourites: StateFlow<Set<String>> = store.favourites
     val running: StateFlow<Boolean> = RearController.running
 

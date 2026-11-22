@@ -40,8 +40,10 @@ fun SettingsCard(
     panel: PanelConfig,
     /** Image of the selected creature as shown; auto picks the scene from it. */
     creaturePath: String?,
-    /** What a gesture can be bound to. */
+    /** Every registered action (for labels). */
     actions: List<RearAction>,
+    /** The ids of the actions that work on this phone: what a gesture is offered. */
+    availableActionIds: List<String>,
     onScale: (Int) -> Unit,
     onBackground: (String) -> Unit,
     onDim: (Int) -> Unit,
@@ -92,31 +94,50 @@ fun SettingsCard(
         SettingBlock(
             title = stringResource(R.string.settings_gestures),
             body = stringResource(R.string.settings_gestures_body),
-            below = { GestureRows(panel, actions, onGesture) },
+            below = { GestureRows(panel, actions, availableActionIds, onGesture) },
         )
     }
 }
 
-/** One labelled row per shell gesture: "Nothing" or one of the registered actions. */
+/**
+ * One labelled row per shell gesture: "Nothing" or one of the actions that work on this phone.
+ * A gesture never chosen shows its default (swipe left: the camera, where there is one). A saved
+ * choice that does not work here is shown as it is, with a line saying the swipe does nothing.
+ */
 @Composable
-private fun GestureRows(panel: PanelConfig, actions: List<RearAction>, onGesture: (ShellGesture, String?) -> Unit) {
-    val ids = actions.map { it.id }
+private fun GestureRows(
+    panel: PanelConfig,
+    actions: List<RearAction>,
+    availableIds: List<String>,
+    onGesture: (ShellGesture, String?) -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ShellGesture.entries.forEach { gesture ->
+            val bound = panel.actionFor(gesture) { it in availableIds }
+            val label: @Composable (String?) -> String = { id ->
+                when (val action = actions.firstOrNull { it.id == id }) {
+                    null -> id ?: stringResource(R.string.gesture_nothing)
+                    else -> stringResource(action.labelRes)
+                }
+            }
             Text(
                 stringResource(gestureName(gesture)),
                 style = MaterialTheme.typography.labelMedium,
                 color = Pal.TextMuted,
             )
             Segmented(
-                options = gestureChoices(ids),
-                selected = gestureChoice(panel.actionFor(gesture), ids),
-                label = { id ->
-                    val action = actions.firstOrNull { it.id == id }
-                    if (action == null) stringResource(R.string.gesture_nothing) else stringResource(action.labelRes)
-                },
+                options = gestureChoices(availableIds, bound),
+                selected = bound,
+                label = label,
                 onSelect = { onGesture(gesture, it) },
             )
+            if (bound != null && bound !in availableIds) {
+                Text(
+                    stringResource(R.string.gesture_unavailable, label(bound)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Pal.TextMuted,
+                )
+            }
         }
     }
 }

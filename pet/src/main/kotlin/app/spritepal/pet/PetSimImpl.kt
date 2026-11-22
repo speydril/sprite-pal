@@ -77,6 +77,13 @@ internal class PetSimImpl(seed: Long) : PetSim {
                 if (asleep) graceSec = PetTuning.WAKE_GRACE_SEC
                 if (act !is HeldAct && act !is AirborneAct) begin(DizzyAct(PetTuning.SHAKE_DIZZY_SEC))
             }
+            is PetEvent.Notice -> {
+                if (asleep) graceSec = PetTuning.WAKE_GRACE_SEC
+                if (asleep || act.reactive) {
+                    p.face(event.x - p.x)
+                    begin(HopAct.notice())
+                }
+            }
             PetEvent.PlugIn -> {
                 if (asleep) graceSec = PetTuning.WAKE_GRACE_SEC
                 if (asleep || act.reactive) begin(HopAct.excited())

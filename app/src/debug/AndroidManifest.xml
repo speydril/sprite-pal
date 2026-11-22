@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Debug builds only: adb-driven entry point for RearController (see DebugRearReceiver). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- So a stand-in for the camera action (debug.spritepal.camera, see DebugRearReceiver) is
+         visible to the availability check: any app with a launcher entry. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
     <application>
         <receiver
             android:name=".debug.DebugRearReceiver"

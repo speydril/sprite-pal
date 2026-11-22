@@ -359,6 +359,34 @@ class PetSimTest {
     }
 
     @Test
+    fun `a notice turns it toward the call with one small hop, and stays put`() {
+        val r = Run()
+        r.step()
+        r.sim.handle(PetEvent.Notice(area.left))
+        val x0 = r.last.footX
+        r.run(PetTuning.NOTICE_HOP_SEC)
+        val hop = r.frames.takeLast((PetTuning.NOTICE_HOP_SEC / DT).toInt())
+        assertTrue(hop.all { it.activity == Activity.LOOKING && !it.pose.flip }, "looking left: ${hop.map { it.activity to it.pose.flip }}")
+        assertTrue(hop.any { it.footY < area.floor }, "hop")
+        assertTrue(hop.all { it.footX == x0 }, "no walking off")
+
+        r.run(0.5f)
+        r.sim.handle(PetEvent.Notice(area.right))
+        assertTrue(r.step().pose.flip, "looking right")
+    }
+
+    @Test
+    fun `a notice wakes a sleeper, which then stays up`() {
+        val r = Run()
+        r.env = Env(hour = 2)
+        r.until(1f, "asleep") { it.activity == Activity.SLEEPING }
+        r.sim.handle(PetEvent.Notice(area.right))
+        r.run(PetTuning.NOTICE_HOP_SEC)
+        assertTrue(r.frames.takeLast(9).any { it.footY < area.floor }, "hop")
+        r.run(60f) { assertNotEquals(Activity.SLEEPING, it.activity) }
+    }
+
+    @Test
     fun `tilting slides it toward the low side until the wall`() {
         val r = Run()
         r.step()

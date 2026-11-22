@@ -32,9 +32,12 @@ internal class LockRelight(
         val lockedAt = SystemClock.elapsedRealtime()
         // Read now: by the time the relight is due the sleep has already changed it.
         val litAtLock = rearPower.litAtLock(lockedAt, rearIsOn())
-        // Whatever the rear was lent to, the lock is where the panel takes it back.
-        watchdog.lend.end()
+        // Whatever the rear was lent to, the lock is where the panel takes it back: the guest (a
+        // camera) is closed by its action's clean-up before the tick below, so after the lock the
+        // rear shows the panel again, not the guest and not an empty display.
+        val ended = watchdog.lend.end()
         scope.launch {
+            if (ended != null) watchdog.giveBack("phone locked", ended.onReturn)
             delay(RELIGHT_AFTER_LOCK_MS)
             val wanted = PanelState.isOn(context) && PanelState.savedPanel(context).stayOnWhenLocked
             if (!wanted || !litAtLock || !ShizukuBridge.isGranted()) {

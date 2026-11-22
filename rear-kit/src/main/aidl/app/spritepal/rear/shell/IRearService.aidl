@@ -19,12 +19,14 @@ interface IRearService {
     String place(int displayId, String configJson, boolean wake) = 1;
 
     /**
-     * Watchdog step. Never wakes a display. On rear: no-op. Elsewhere: moved back. Gone:
-     * relaunched only if [allowRelaunch], otherwise reported. Covered by another app on the rear
-     * display: brought back if [allowRelaunch] and [recoverCovered]; with [recoverCovered] false
-     * (the display is lent to that app) only reported, as "ensure: covered, lent".
+     * Watchdog step. Never wakes a display. [guests]: the apps the rear display is lent to (empty
+     * when it is not lent). When what shows on the rear display is only guests, nothing is
+     * touched and "ensure: guest in front, lent" is returned. Otherwise: on rear and on top,
+     * no-op; elsewhere, moved back; gone, or covered by any other app, relaunched only if
+     * [allowRelaunch], otherwise reported. (Transaction 2 was the older form with a boolean
+     * "recoverCovered" in place of [guests]; retired, not reused.)
      */
-    String ensureOnRear(int displayId, String configJson, boolean allowRelaunch, boolean recoverCovered) = 2;
+    String ensureOnRear(int displayId, String configJson, boolean allowRelaunch, in String[] guests) = 10;
 
     /** Wake only [displayId] (input -d N keyevent KEYCODE_WAKEUP). */
     String wake(int displayId) = 3;
@@ -43,4 +45,17 @@ interface IRearService {
 
     /** Plain-text snapshot: displays, our task, recent shell results. */
     String diagnostics() = 9;
+
+    /**
+     * Open the camera on [displayId] the way Xiaomi's rear launcher does: am start --display N
+     * -f 0x30a08000 -n com.android.camera/.Camera. The component is fixed in the service (a debug
+     * build may swap it for a stand-in, see CameraTarget).
+     */
+    String startCamera(int displayId) = 11;
+
+    /**
+     * After the camera gave the rear display back: remove the camera app's tasks (its front-screen
+     * half too) and am kill it, so it does not wait on the front screen next time.
+     */
+    String closeCamera() = 12;
 }

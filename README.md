@@ -19,7 +19,13 @@ been checked on real hardware.
 | Tilt the phone | Leans and slides to the low side |
 | Shake the phone | Dizzy stars |
 | Plug in the charger | Three excited hops with sparks |
+| Swipe left on the back screen, starting away from it | Looks that way with a hop, and the phone's camera opens on the back screen. Close the camera with Back (swipe in from the right edge of the back screen) or from the front screen, and the creature is back |
 | Leave it alone, lay the phone rear-down, or it's 23:00–07:00 | Curls up and sleeps; a tap wakes it |
+
+Swipes are set in Settings ("Swipes on the back screen"): each swipe can open the camera, wake
+the back screen or do nothing. Swipe left opens the camera until you choose otherwise; the camera
+is offered only on phones that have Xiaomi's camera app. Locking the phone while the camera is on
+the back closes it, and the creature is what shows after the lock.
 
 The scene behind it is chosen to suit the creature, from the colours of its own image: reds and
 oranges get a volcano, blues a beach, deep greens a forest, purples a cave, greys a mountain,
@@ -90,15 +96,17 @@ Checked on a Xiaomi 18 Pro (model M610BB, HyperOS on Android 17), 2026-11-21:
 
 Not yet tried on the phone:
 
-1. **Double-tap the rear screen**: it should not turn the screen off.
-2. **Dimming**: after the "dim after" time the rear should dim, not the front, and a touch should
+1. **The camera on a swipe left** (new; the start command is Xiaomi's own, measured on a 17 Pro,
+   not yet on an 18 Pro): it should open on the back, stay there, and close back to the creature.
+2. **Double-tap the rear screen**: it should not turn the screen off.
+3. **Dimming**: after the "dim after" time the rear should dim, not the front, and a touch should
    bring it back.
-3. **Tilt and face-down**: tilting should slide the creature toward the low side (if it goes the
+4. **Tilt and face-down**: tilting should slide the creature toward the low side (if it goes the
    wrong way, the sign in `feature-pet/…/view/MotionInput.kt` `TiltFilter` is flipped for this hardware), and
    laying the phone rear-down should put it to sleep.
-4. **Shake and charger** reactions.
-5. **Hours later**, is the pet still there? If not, HyperOS froze the app: re-check step 3 of setup.
-6. **After a reboot**: start Shizuku, and the pet should return without pressing anything.
+5. **Shake and charger** reactions.
+6. **Hours later**, is the pet still there? If not, HyperOS froze the app: re-check step 3 of setup.
+7. **After a reboot**: start Shizuku, and the pet should return without pressing anything.
 
 If something fails, open **Diagnostics** in the app and press **Copy**: it lists the displays, the
 measured rear-screen geometry, where the pet's task is and the last shell results.
@@ -142,6 +150,9 @@ Debug builds also accept adb commands, useful with an emulator and a fake second
 ```bash
 adb shell am broadcast -n app.spritepal/.debug.DebugRearReceiver -a app.spritepal.debug.REAR \
     --es cmd start --ei display 2      # also: status | stop | push | diag | grant
+adb shell am broadcast -n app.spritepal/.debug.DebugRearReceiver -a app.spritepal.debug.REAR \
+    --es cmd action --es id camera     # run any registered action (camera, wake)
+adb shell setprop debug.spritepal.camera com.android.settings/.Settings   # emulator: stand-in camera
 ```
 
 `start` from adb needs battery set to No restrictions (`adb shell dumpsys deviceidle whitelist

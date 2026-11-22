@@ -5,6 +5,8 @@ import app.spritepal.rear.RearActionScope
 import app.spritepal.rear.shell.RearUserService
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -52,24 +54,34 @@ class ActionDispatchTest {
         override suspend fun run(scope: RearActionScope) = "woke"
     }
 
-    @Test fun `runs a known action while the panel is on and Shizuku is ready`() {
-        assertEquals(ActionDispatch.Decision.Run(wake), ActionDispatch.decide(wake, panelOn = true, shellReady = true))
+    @Test fun `runs a known available action while the panel is on and Shizuku is ready`() {
+        assertEquals(ActionDispatch.Decision.Run(wake), ActionDispatch.decide(wake, available = true, panelOn = true, shellReady = true))
     }
 
     @Test fun `unknown ids are skipped whatever the state`() {
-        val d = ActionDispatch.decide(null, panelOn = true, shellReady = true)
-        assertTrue(d is ActionDispatch.Decision.Skip)
-        assertEquals("unknown action", (d as ActionDispatch.Decision.Skip).reason)
+        val d = ActionDispatch.decide(null, available = false, panelOn = true, shellReady = true)
+        assertEquals(ActionDispatch.Decision.Skip("unknown action"), d)
+    }
+
+    @Test fun `an action that is not available here does nothing`() {
+        val d = ActionDispatch.decide(wake, available = false, panelOn = true, shellReady = true)
+        assertEquals(ActionDispatch.Decision.Skip("skipped, not available on this device"), d)
     }
 
     @Test fun `nothing runs while the panel is off or Shizuku is not ready`() {
-        assertTrue(ActionDispatch.decide(wake, panelOn = false, shellReady = true) is ActionDispatch.Decision.Skip)
-        assertTrue(ActionDispatch.decide(wake, panelOn = true, shellReady = false) is ActionDispatch.Decision.Skip)
-        assertTrue(ActionDispatch.decide(wake, panelOn = false, shellReady = false) is ActionDispatch.Decision.Skip)
+        assertTrue(ActionDispatch.decide(wake, true, panelOn = false, shellReady = true) is ActionDispatch.Decision.Skip)
+        assertTrue(ActionDispatch.decide(wake, true, panelOn = true, shellReady = false) is ActionDispatch.Decision.Skip)
+        assertTrue(ActionDispatch.decide(wake, true, panelOn = false, shellReady = false) is ActionDispatch.Decision.Skip)
     }
 
-    @Test fun `the built-in wake action is a real registered action`() {
+    @Test fun `actions are available unless they say otherwise`() {
+        assertTrue(wake.isAvailable(android.content.ContextWrapper(null)))
+    }
+
+    @Test fun `the built-in actions are real registered actions`() {
         assertEquals("wake", WakeRearAction.id)
+        assertEquals("camera", CameraRearAction.id)
+        assertEquals(listOf("wake", "camera"), app.spritepal.rear.RearKit.registry.actions.map { it.id })
     }
 }
 
@@ -77,71 +89,124 @@ class WatchdogPolicyTest {
     private val cooldown = WatchdogPolicy.RELAUNCH_COOLDOWN_MS
 
     @Test fun `an explicit start is served by a place-and-wake within the wake window only`() {
-        assertEquals(TickStep.PlaceAndWake, WatchdogPolicy.plan(100_000, 99_000, 0, ignoreCooldown = false, lent = false))
-        val late = WatchdogPolicy.plan(100_000 + WatchdogPolicy.WAKE_WINDOW_MS, 100_000, 0, ignoreCooldown = false, lent = false)
+        assertEquals(TickStep.PlaceAndWake, WatchdogPolicy.plan(100_000, 99_000, 0, ignoreCooldown = false))
+        val late = WatchdogPolicy.plan(100_000 + WatchdogPolicy.WAKE_WINDOW_MS, 100_000, 0, ignoreCooldown = false)
         assertTrue(late is TickStep.Ensure)
     }
 
     @Test fun `no pending start means an ensure step that never wakes`() {
-        assertEquals(TickStep.Ensure(allowRelaunch = true, recoverCovered = true), WatchdogPolicy.plan(100_000, 0, 0, false, false))
+        assertEquals(TickStep.Ensure(allowRelaunch = true), WatchdogPolicy.plan(100_000, 0, 0, false))
     }
 
     @Test fun `relaunches are rate-limited unless the cooldown is ignored`() {
         val now = 100_000L
-        assertEquals(TickStep.Ensure(false, true), WatchdogPolicy.plan(now, 0, now - cooldown + 1, false, false))
-        assertEquals(TickStep.Ensure(true, true), WatchdogPolicy.plan(now, 0, now - cooldown, false, false))
-        assertEquals(TickStep.Ensure(true, true), WatchdogPolicy.plan(now, 0, now - 1, ignoreCooldown = true, lent = false))
-    }
-
-    @Test fun `a lent display is not taken back from the app it was lent to`() {
-        assertEquals(TickStep.Ensure(true, recoverCovered = false), WatchdogPolicy.plan(100_000, 0, 0, false, lent = true))
+        assertEquals(TickStep.Ensure(false), WatchdogPolicy.plan(now, 0, now - cooldown + 1, false))
+        assertEquals(TickStep.Ensure(true), WatchdogPolicy.plan(now, 0, now - cooldown, false))
+        assertEquals(TickStep.Ensure(true), WatchdogPolicy.plan(now, 0, now - 1, ignoreCooldown = true))
     }
 
     @Test fun `results are read the way the shell words them`() {
         assertTrue(WatchdogPolicy.relaunched("ensure: task gone, relaunching -> place: ok task 9 on display 1 via direct"))
-        assertTrue(WatchdogPolicy.relaunched("ensure: covered by another app, relaunching -> place: ok"))
+        assertTrue(WatchdogPolicy.relaunched("ensure: covered by another app (com.android.settings), relaunching -> place: ok"))
         assertFalse(WatchdogPolicy.relaunched("ensure: task gone, relaunch on cooldown"))
         assertTrue(WatchdogPolicy.quiet("ensure: ok"))
-        assertTrue(WatchdogPolicy.quiet(RearUserService.COVERED_LENT))
+        assertTrue(WatchdogPolicy.quiet(RearUserService.GUEST_IN_FRONT))
+        assertTrue(WatchdogPolicy.guestInFront(RearUserService.GUEST_IN_FRONT))
+        assertFalse(WatchdogPolicy.guestInFront("ensure: ok"))
+        assertFalse(WatchdogPolicy.guestInFront("ensure: covered by another app (com.foo), relaunching -> place: ok"))
         assertFalse(WatchdogPolicy.quiet("ensure: task 9 was on display 0, moved -> ok"))
         assertEquals(PanelStatus.TROUBLE, WatchdogPolicy.status("place: FAILED, no task after direct start"))
         assertEquals(PanelStatus.TROUBLE, WatchdogPolicy.status("place: task 9 stuck on display 0 (fallback)"))
         assertEquals(PanelStatus.ON, WatchdogPolicy.status("ensure: ok"))
+        assertEquals(PanelStatus.ON, WatchdogPolicy.status(RearUserService.GUEST_IN_FRONT))
     }
 }
 
 class RearLendTest {
+    private val camera = setOf("com.android.camera", "com.miui.gallery")
+
     @Test fun `not lent until started`() {
-        assertFalse(RearLend().active(0L))
+        val l = RearLend<String>()
+        assertTrue(l.guests().isEmpty())
+        assertNull(l.observe(guestInFront = true))
+        assertFalse(l.expire(60_000L))
+        assertNull(l.end())
     }
 
-    @Test fun `covered then seen on top again ends the lend`() {
-        val l = RearLend()
-        l.start(0L)
-        // The other app has not come up yet: still the panel on top. Not the end.
-        l.observe(coveredWhileLent = false, onTop = true)
-        assertTrue(l.active(1_000L))
-        l.observe(coveredWhileLent = true, onTop = false)
-        assertTrue(l.active(60_000L)) // covered for as long as the user likes
-        l.observe(coveredWhileLent = false, onTop = true)
-        assertFalse(l.active(61_000L))
+    @Test fun `a lend needs a guest`() {
+        assertThrows(IllegalArgumentException::class.java) { RearLend<String>().start(0L, emptySet(), null) }
     }
 
-    @Test fun `a lend the other app never used runs out`() {
-        val l = RearLend(graceMs = 15_000L)
-        l.start(0L)
-        assertTrue(l.active(14_999L))
-        assertFalse(l.active(15_000L))
+    @Test fun `start, guest in front, guest gone - clean-up handed back exactly once`() {
+        val l = RearLend<String>()
+        l.start(0L, camera, "close camera")
+        assertEquals(camera, l.guests())
+        // The camera has not come up yet: the panel is still on top. Not the end.
+        assertNull(l.observe(guestInFront = false))
+        assertEquals(LendChange.GuestArrived, l.observe(guestInFront = true))
+        // In front for as long as the user likes, and well past the grace time.
+        assertNull(l.observe(guestInFront = true))
+        assertFalse(l.expire(10 * 60_000L))
+        assertEquals(camera, l.guests())
+        assertEquals(LendChange.Ended("close camera"), l.observe(guestInFront = false))
+        // Over: nothing more, and no lent-to apps for the shell.
+        assertTrue(l.guests().isEmpty())
+        assertNull(l.observe(guestInFront = false))
+        assertNull(l.observe(guestInFront = true))
+        assertNull(l.end())
     }
 
-    @Test fun `ending it (a lock) is immediate, and a new lend starts afresh`() {
-        val l = RearLend()
-        l.start(0L)
-        l.observe(coveredWhileLent = true, onTop = false)
-        l.end()
-        assertFalse(l.active(1L))
-        l.start(100L)
-        l.observe(coveredWhileLent = false, onTop = true) // seen covered belonged to the old lend
-        assertTrue(l.active(200L))
+    @Test fun `a guest that never appeared runs out without a clean-up`() {
+        val l = RearLend<String>(graceMs = 15_000L)
+        l.start(0L, camera, "close camera")
+        assertNull(l.observe(guestInFront = false))
+        assertFalse(l.expire(14_999L))
+        assertEquals(camera, l.guests())
+        assertTrue(l.expire(15_000L))
+        assertFalse(l.expire(15_001L)) // once
+        assertTrue(l.guests().isEmpty())
+        assertNull(l.end())
+    }
+
+    @Test fun `a lock ends the lend and hands back the clean-up, guest seen or not`() {
+        val seen = RearLend<String>()
+        seen.start(0L, camera, "close camera")
+        seen.observe(guestInFront = true)
+        assertEquals(LendChange.Ended("close camera"), seen.end())
+        assertTrue(seen.guests().isEmpty())
+        assertNull(seen.observe(guestInFront = false)) // no second clean-up
+
+        val starting = RearLend<String>()
+        starting.start(0L, camera, "close camera")
+        assertEquals(LendChange.Ended("close camera"), starting.end())
+    }
+
+    @Test fun `an action without a clean-up still ends the lend`() {
+        val l = RearLend<String>()
+        l.start(0L, camera, null)
+        l.observe(guestInFront = true)
+        assertEquals(LendChange.Ended<String>(null), l.observe(guestInFront = false))
+    }
+
+    @Test fun `a stop while lent forgets the lend without a clean-up`() {
+        val l = RearLend<String>()
+        l.start(0L, camera, "close camera")
+        l.observe(guestInFront = true)
+        l.drop()
+        assertTrue(l.guests().isEmpty())
+        assertNull(l.observe(guestInFront = false))
+        assertNull(l.end())
+    }
+
+    @Test fun `a new lend starts afresh`() {
+        val l = RearLend<String>()
+        l.start(0L, camera, "old")
+        l.observe(guestInFront = true)
+        l.start(100L, setOf("com.example.other"), "new")
+        // The guest seen belonged to the old lend: the new one has not seen its guest yet.
+        assertNull(l.observe(guestInFront = false))
+        assertEquals(setOf("com.example.other"), l.guests())
+        assertEquals(LendChange.GuestArrived, l.observe(guestInFront = true))
+        assertEquals(LendChange.Ended("new"), l.observe(guestInFront = false))
     }
 }

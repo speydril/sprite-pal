@@ -284,6 +284,9 @@ internal class HopAct(
 
         fun wake() = HopAct(Activity.IDLE, 1, PetTuning.WAKE_HOP_SEC, PetTuning.WAKE_HOP_HEIGHT_PX, true)
 
+        /** One small hop, looking the way it was called from (the caller turns it first). */
+        fun notice() = HopAct(Activity.LOOKING, 1, PetTuning.NOTICE_HOP_SEC, PetTuning.NOTICE_HOP_HEIGHT_PX, true)
+
         fun excited() = HopAct(
             Activity.EXCITED, PetTuning.EXCITED_HOPS, PetTuning.EXCITED_HOP_SEC, PetTuning.EXCITED_HOP_HEIGHT_PX, false,
         ) { p, i ->

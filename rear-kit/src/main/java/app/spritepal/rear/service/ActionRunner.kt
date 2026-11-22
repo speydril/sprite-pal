@@ -18,9 +18,13 @@ internal object ActionDispatch {
         data class Skip(val reason: String) : Decision
     }
 
-    /** [action] is what the registry has under the requested id (null: nothing). */
-    fun decide(action: RearAction?, panelOn: Boolean, shellReady: Boolean): Decision = when {
+    /**
+     * [action] is what the registry has under the requested id (null: nothing); [available] what
+     * its [RearAction.isAvailable] says.
+     */
+    fun decide(action: RearAction?, available: Boolean, panelOn: Boolean, shellReady: Boolean): Decision = when {
         action == null -> Decision.Skip("unknown action")
+        !available -> Decision.Skip("skipped, not available on this device")
         !panelOn -> Decision.Skip("skipped, the panel is off")
         !shellReady -> Decision.Skip("skipped, Shizuku is not ready")
         else -> Decision.Run(action)
@@ -43,13 +47,17 @@ internal class ActionRunner(private val context: Context, private val watchdog: 
             ShizukuBridge.call(context) { if (watchdog.stillOn()) call(it) else STOPPED }
                 .mapCatching { if (it == STOPPED) throw IllegalStateException("the panel was stopped") else it }
 
-        override fun lendRear() {
-            watchdog.lend.start(SystemClock.elapsedRealtime())
+        override fun lendRear(guests: Set<String>, onReturn: (suspend (RearActionScope) -> String)?) {
+            val scope = this
+            watchdog.lend.start(SystemClock.elapsedRealtime(), guests, onReturn?.let { f -> { f(scope) } })
+            RearLog.record("lend: rear display lent to ${guests.sorted().joinToString()}")
         }
     }
 
     suspend fun run(id: String) = mutex.withLock {
-        val decision = ActionDispatch.decide(RearKit.registry.action(id), PanelState.isOn(context), ShizukuBridge.isGranted())
+        val action = RearKit.registry.action(id)
+        val available = action != null && runCatching { action.isAvailable(context) }.getOrDefault(false)
+        val decision = ActionDispatch.decide(action, available, PanelState.isOn(context), ShizukuBridge.isGranted())
         val outcome = when (decision) {
             is ActionDispatch.Decision.Skip -> decision.reason
             is ActionDispatch.Decision.Run -> try {

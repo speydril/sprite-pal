@@ -159,6 +159,7 @@ private fun MainScreen(vm: MainViewModel, host: HostActions, gridState: LazyGrid
                             panel = panel,
                             creaturePath = selected?.assetPath(shiny = config.shiny, female = config.female),
                             actions = vm.actions,
+                            availableActionIds = vm.availableActionIds,
                             onScale = vm::setScale,
                             onBackground = vm::setBackground,
                             onDim = vm::setDimAfter,

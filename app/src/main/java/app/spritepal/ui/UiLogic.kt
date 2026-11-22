@@ -150,16 +150,13 @@ fun sceneLook(choice: String, autoBiome: Biome?): SceneLook? = when (choice) {
 }
 
 /**
- * The choices for one gesture row: null ("Nothing") first, then every registered action id in
- * registry order.
+ * The choices for one gesture row: null ("Nothing") first, then every action available on this
+ * phone ([availableIds], registry order). A gesture already [bound] to an action that is not
+ * available (or not in this build) keeps that as a last choice, so the row shows what is really
+ * saved; picking anything else drops it.
  */
-fun gestureChoices(actionIds: List<String>): List<String?> = listOf<String?>(null) + actionIds
-
-/**
- * The choice to mark as picked for a gesture bound to [saved]. An action this build does not
- * register does nothing when swiped, so it shows as "Nothing".
- */
-fun gestureChoice(saved: String?, actionIds: List<String>): String? = saved?.takeIf { it in actionIds }
+fun gestureChoices(availableIds: List<String>, bound: String?): List<String?> =
+    listOf<String?>(null) + availableIds + listOfNotNull(bound?.takeIf { it !in availableIds })
 
 // ------------------------------------------------------------------------------------ setup
 

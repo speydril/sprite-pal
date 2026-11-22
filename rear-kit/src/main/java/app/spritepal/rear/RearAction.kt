@@ -20,6 +20,14 @@ interface RearAction {
     /** Short user-facing name, shown in the gesture settings. */
     @get:StringRes val labelRes: Int
 
+    /**
+     * Whether this action can work on this device (the app it opens is installed, say). Only
+     * available actions are offered in the gesture settings; one the user bound earlier that is
+     * not available is shown as such and does nothing. Called in any process of the app, on any
+     * thread, often: keep it cheap (a PackageManager lookup is fine).
+     */
+    fun isAvailable(context: Context): Boolean = true
+
     /** Does the work; the returned line goes into the diagnostics log. */
     suspend fun run(scope: RearActionScope): String
 }
@@ -41,9 +49,16 @@ interface RearActionScope {
     suspend fun shell(call: (IRearService) -> String): Result<String>
 
     /**
-     * Lend the rear display to another app (a camera, say) that this action is about to show
-     * there. Until the panel is seen on top again, or the phone is locked, the watchdog will not
-     * bring the panel back over it. Moved-away and gone panels are still recovered as usual.
+     * Lend the rear display to [guests], the packages of the app this action is about to show
+     * there (a camera and the gallery it opens, say). Call it before starting that app. While only
+     * guests show on the rear display the watchdog leaves the panel under them; any other app
+     * covering the panel is still recovered as usual.
+     *
+     * The lend ends when a guest has been in front and no longer is (the user closed it), when
+     * the phone is locked, or after 15 s if no guest ever showed up (it failed to start). In the
+     * first two cases [onReturn] runs in the main process to tidy up after the guest (remove its
+     * tasks, say); its result goes into the diagnostics log. It does not run when the panel is
+     * stopped while lent: the guest is then left as the user has it.
      */
-    fun lendRear()
+    fun lendRear(guests: Set<String>, onReturn: (suspend (RearActionScope) -> String)? = null)
 }

@@ -4,15 +4,20 @@ import android.content.Context
 import android.hardware.display.DisplayManager
 import android.os.SystemClock
 import app.spritepal.rear.shell.ShizukuBridge
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+
+/** An action's clean-up for when the rear display it lent comes back; returns a line for the log. */
+internal typealias LendReturn = suspend () -> String
 
 /**
  * Keeps the panel on the rear display while it is switched on. Each [tick] asks the shell side
  * where the panel's task is: on the rear and on top -> nothing; on another display (locking the
  * phone hoists show-when-locked activities to the main display) -> moved back; gone or covered by
- * another app -> relaunched, at most once per [WatchdogPolicy.RELAUNCH_COOLDOWN_MS]. Decisions are
- * in [WatchdogPolicy]; this class holds the state and makes the calls.
+ * another app -> relaunched, at most once per [WatchdogPolicy.RELAUNCH_COOLDOWN_MS]; while the
+ * display is [lend]t to an action's guests and only they show there -> left alone. Decisions are
+ * in [WatchdogPolicy] and [RearLend]; this class holds the state and makes the calls.
  *
  * Every shell call re-checks "still on" immediately before it is made, so a stop that lands while
  * a tick waits for the mutex or for Shizuku to bind cannot be undone by it. A call already running
@@ -31,7 +36,8 @@ internal class Watchdog(private val context: Context, private val report: (Panel
     /** Set when the service is going away: nothing may reach the shell after that. */
     @Volatile private var closed = false
 
-    val lend = RearLend()
+    /** The rear display lent to other apps by an action; see [RearLend]. */
+    val lend = RearLend<LendReturn>()
 
     fun requestWake() {
         wakeRequestedAt = SystemClock.elapsedRealtime()
@@ -39,6 +45,26 @@ internal class Watchdog(private val context: Context, private val report: (Panel
 
     fun close() {
         closed = true
+        lend.drop()
+    }
+
+    /**
+     * Runs the clean-up of a lend that just ended ([why]: what ended it) and logs the outcome.
+     * Never throws: a failed clean-up leaves the guest's tasks around, nothing worse.
+     */
+    suspend fun giveBack(why: String, onReturn: LendReturn?) {
+        if (onReturn == null) {
+            RearLog.record("lend: ended ($why)")
+            return
+        }
+        val outcome = try {
+            onReturn()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            "failed: $e"
+        }
+        RearLog.record("lend: ended ($why), clean-up: $outcome")
     }
 
     fun stillOn(): Boolean = !closed && PanelState.isOn(context)
@@ -60,7 +86,10 @@ internal class Watchdog(private val context: Context, private val report: (Panel
         val config = PanelState.savedConfig(context).toJson()
         val now = SystemClock.elapsedRealtime()
         val wakeAt = wakeRequestedAt
-        val result = when (val step = WatchdogPolicy.plan(now, wakeAt, lastPlaceAt, ignoreCooldown, lend.active(now))) {
+        if (lend.expire(now)) RearLog.record("lend: ended, no guest showed up within ${RearLend.GRACE_MS / 1000} s")
+        val guests = lend.guests()
+        var change: LendChange<LendReturn>? = null
+        val result = when (val step = WatchdogPolicy.plan(now, wakeAt, lastPlaceAt, ignoreCooldown)) {
             // Not counted against the relaunch cooldown: that exists to avoid a tug of war with
             // the system, and the placement somebody asked for is not part of one.
             TickStep.PlaceAndWake ->
@@ -68,10 +97,10 @@ internal class Watchdog(private val context: Context, private val report: (Panel
                     .onSuccess { if (wakeRequestedAt == wakeAt) wakeRequestedAt = 0L } // not a newer start's
             is TickStep.Ensure ->
                 ShizukuBridge.call(context) {
-                    if (stillOn()) it.ensureOnRear(display, config, step.allowRelaunch, step.recoverCovered) else STOPPED
+                    if (stillOn()) it.ensureOnRear(display, config, step.allowRelaunch, guests.toTypedArray()) else STOPPED
                 }.onSuccess {
                     if (WatchdogPolicy.relaunched(it)) lastPlaceAt = now
-                    lend.observe(WatchdogPolicy.coveredWhileLent(it), WatchdogPolicy.onTop(it))
+                    if (it != STOPPED) change = lend.observe(WatchdogPolicy.guestInFront(it))
                 }
         }
         if (result.getOrNull() == STOPPED) return@withLock
@@ -84,6 +113,11 @@ internal class Watchdog(private val context: Context, private val report: (Panel
                 RearLog.record("watchdog: ${it.message}")
                 show(PanelStatus.TROUBLE)
             }
+        when (val c = change) {
+            LendChange.GuestArrived -> RearLog.record("lend: ${guests.sorted().joinToString()} in front, panel left under it (lent)")
+            is LendChange.Ended -> giveBack("the guest left the rear display", c.onReturn)
+            null -> Unit
+        }
     }
 
     private fun show(status: PanelStatus) {

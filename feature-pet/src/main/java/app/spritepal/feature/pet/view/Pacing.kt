@@ -68,7 +68,11 @@ class PaceGovernor(private val holdSec: Float = HOLD_SEC) {
 
     /** After each simulation step. [frame] is null when there is no creature to watch. */
     fun onStep(dtSec: Float, frame: PetFrame?, fxSpawned: Boolean, fingerDown: Boolean) {
-        var busy = fxSpawned || fingerDown
+        // A sleeper's Zzz is spawned every couple of seconds for as long as it sleeps. Counting
+        // that as "something is going on" kept the loop at full rate all night: measured on the
+        // phone as 30 drawn frames a second and 10% of a core for a sleeping creature.
+        val asleep = frame?.activity == Activity.SLEEPING
+        var busy = fingerDown || (fxSpawned && !asleep)
         if (frame != null) {
             if (frame.footX != lastX || frame.footY != lastY || frame.activity !in CALM) busy = true
             lastX = frame.footX

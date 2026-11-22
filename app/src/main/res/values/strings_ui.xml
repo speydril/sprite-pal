@@ -122,6 +122,7 @@
     <string name="gesture_swipe_left">Swipe left</string>
     <string name="gesture_swipe_right">Swipe right</string>
     <string name="gesture_nothing">Nothing</string>
+    <string name="gesture_unavailable">%1$s isn\'t available on this phone, so this swipe does nothing.</string>
 
     <!-- Diagnostics -->
     <string name="diagnostics_back">Back</string>

@@ -218,6 +218,16 @@ class PetView @JvmOverloads constructor(
         tilt.reset()
     }
 
+    /**
+     * Acknowledge a swipe across the screen that set something off: the creature looks toward
+     * the side the finger went ([towardLeft]) with a small hop. Wakes a sleeping one.
+     */
+    fun notice(towardLeft: Boolean) {
+        val g = geometry ?: return
+        dispatch(listOf(PetEvent.Notice(g.toWorldX(if (towardLeft) 0f else width.toFloat()))))
+        hurry()
+    }
+
     // ============================================================================ lifecycle
 
     override fun onAttachedToWindow() {

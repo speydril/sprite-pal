@@ -35,18 +35,57 @@ class PanelConfigTest {
         assertEquals(PanelConfig(stayOnWhenLocked = false), PanelConfig.fromJson("""{"stayOnWhenLocked":false,"future":{"x":1}}"""))
     }
 
-    @Test fun `gestures default to nothing, unknown gesture keys and blank ids are dropped`() {
+    private val all = { _: String -> true }
+    private val none = { _: String -> false }
+
+    @Test fun `unknown gesture keys and values that are not strings are dropped, an explicit nothing is kept`() {
         val c = PanelConfig.fromJson("""{"gestures":{"swipeLeft":"wake","swipeRight":"","twirl":"camera"}}""")
-        assertEquals(mapOf(ShellGesture.SWIPE_LEFT to "wake"), c.gestures)
-        assertEquals("wake", c.actionFor(ShellGesture.SWIPE_LEFT))
-        assertNull(c.actionFor(ShellGesture.SWIPE_RIGHT))
+        assertEquals(mapOf(ShellGesture.SWIPE_LEFT to "wake", ShellGesture.SWIPE_RIGHT to ""), c.gestures)
+        assertEquals("wake", c.actionFor(ShellGesture.SWIPE_LEFT, all))
+        assertNull(c.actionFor(ShellGesture.SWIPE_RIGHT, all))
+        assertTrue(PanelConfig.fromJson("""{"gestures":{"swipeLeft":null,"swipeRight":3}}""").gestures.isEmpty())
     }
 
-    @Test fun `binding and unbinding a gesture`() {
+    @Test fun `a gesture never chosen runs its default, only where that is available`() {
+        assertEquals("camera", ShellGesture.SWIPE_LEFT.defaultActionId)
+        assertNull(ShellGesture.SWIPE_RIGHT.defaultActionId)
+        val fresh = PanelConfig()
+        assertEquals("camera", fresh.actionFor(ShellGesture.SWIPE_LEFT, all))
+        assertNull(fresh.actionFor(ShellGesture.SWIPE_LEFT, none))
+        assertNull(fresh.actionFor(ShellGesture.SWIPE_RIGHT, all))
+        assertEquals("camera", fresh.actionFor(ShellGesture.SWIPE_LEFT) { it == "camera" })
+    }
+
+    @Test fun `the owner's settings from before this feature read as never chosen`() {
+        // Written by the earlier build: "gestures":{} whatever was picked, "Nothing" included.
+        val saved = PanelConfig.fromJson("""{"page":"","dimAfterMinutes":5,"stayOnWhenLocked":true,"gestures":{}}""")
+        assertTrue(saved.gestures.isEmpty())
+        assertEquals("camera", saved.actionFor(ShellGesture.SWIPE_LEFT, all))
+        // And a document with no gestures key at all.
+        assertEquals("camera", PanelConfig.fromJson("""{"dimAfterMinutes":5}""").actionFor(ShellGesture.SWIPE_LEFT, all))
+    }
+
+    @Test fun `an explicit nothing sticks, through a save and a reload`() {
+        val off = PanelConfig().withGesture(ShellGesture.SWIPE_LEFT, null)
+        assertEquals(mapOf(ShellGesture.SWIPE_LEFT to ""), off.gestures)
+        assertNull(off.actionFor(ShellGesture.SWIPE_LEFT, all))
+        assertEquals("""{"swipeLeft":""}""", JSONObject(off.toJson()).getJSONObject("gestures").toString())
+        val reloaded = PanelConfig.fromJson(off.toJson())
+        assertEquals(off, reloaded)
+        assertNull(reloaded.actionFor(ShellGesture.SWIPE_LEFT, all))
+        assertEquals(off, PanelConfig().withGesture(ShellGesture.SWIPE_LEFT, "  "))
+    }
+
+    @Test fun `a chosen action is returned even where it is not available, for the caller to refuse`() {
+        val c = PanelConfig().withGesture(ShellGesture.SWIPE_RIGHT, "camera")
+        assertEquals("camera", c.actionFor(ShellGesture.SWIPE_RIGHT, none))
+    }
+
+    @Test fun `binding and rebinding a gesture`() {
         val bound = PanelConfig().withGesture(ShellGesture.SWIPE_RIGHT, "wake")
-        assertEquals("wake", bound.actionFor(ShellGesture.SWIPE_RIGHT))
-        assertEquals(PanelConfig(), bound.withGesture(ShellGesture.SWIPE_RIGHT, null))
-        assertEquals(PanelConfig(), bound.withGesture(ShellGesture.SWIPE_RIGHT, ""))
+        assertEquals("wake", bound.actionFor(ShellGesture.SWIPE_RIGHT, all))
+        assertEquals(PanelConfig(gestures = mapOf(ShellGesture.SWIPE_RIGHT to "")), bound.withGesture(ShellGesture.SWIPE_RIGHT, ""))
+        assertEquals("camera", bound.withGesture(ShellGesture.SWIPE_RIGHT, "camera").actionFor(ShellGesture.SWIPE_RIGHT, all))
     }
 }
 
