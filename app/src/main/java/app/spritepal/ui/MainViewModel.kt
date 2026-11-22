@@ -17,6 +17,7 @@ import app.spritepal.rear.RearController
 import app.spritepal.rear.RearKit
 import app.spritepal.rear.SetupStatus
 import app.spritepal.rear.ShellGesture
+import app.spritepal.stage.Biome
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -57,6 +58,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var section by mutableStateOf(Section.CREATURE)
     var query by mutableStateOf("")
     var filter by mutableStateOf(PickerFilter.ALL)
+    var generation by mutableStateOf<Int?>(null)
 
     var xiaomiBusy by mutableStateOf(false)
         private set
@@ -88,7 +90,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // the top of the grid. All off the main thread; the caches are bounded.
             selectedEntry()?.let { e ->
                 val c = pet.value
-                launch { SceneThumbnails.autoBiome(app, e.assetPath(shiny = c.shiny, female = c.female)) }
+                if (Biome.forCreatureType(e.types.firstOrNull()) == null) {
+                    launch { SceneThumbnails.autoBiome(app, e.assetPath(shiny = c.shiny, female = c.female)) }
+                }
             }
             SpriteThumbnails.prefetch(app, catalog.take(PREFETCH_THUMBS).map { it.assetPath() })
         }

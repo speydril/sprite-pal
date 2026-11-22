@@ -9,7 +9,7 @@ import app.spritepal.stage.Ink.Companion.mix
 import app.spritepal.stage.Shapes.Tufts
 
 /*
- * The ten biomes as data. Art direction shared by all of them, so the creature always reads:
+ * The original biomes as data. Art direction shared by all of them, so the creature always reads:
  *  - scenery is lower in contrast and saturation than the sprites, and hazes toward the horizon;
  *  - the strip just above the floor (behind the creature's body) is calm: smooth silhouettes,
  *    no fine texture there;
@@ -29,6 +29,7 @@ internal object Scenes {
         Biome.MOUNTAIN -> MOUNTAIN
         Biome.CLOUDS -> CLOUDS
         Biome.BLOSSOM -> BLOSSOM
+        else -> TypeScenes.of(biome)
     }
 
     private fun inks(vararg pairs: Pair<Int, Ink>): Array<Ink?> {

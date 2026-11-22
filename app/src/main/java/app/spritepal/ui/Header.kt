@@ -25,6 +25,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,13 +63,40 @@ fun Header(
     // Width is read during layout, not composition: collapsing relayouts, never recomposes.
     // Remembered so the preview gets the same modifier on every recomposition.
     val previewWidth = remember(collapse) { Modifier.layoutWidthFraction { collapse.widthFraction } }
+    val preferGerman = LocalConfiguration.current.locales[0].language == "de"
+    val caption = creatureCaption(selected, config, preferGerman)
+    val showNameLine = caption.name != null && (caption.number != null || caption.alternateName != null)
     Column(Modifier.padding(horizontal = Pal.Gutter), horizontalAlignment = Alignment.CenterHorizontally) {
         TopBar(power, onPower)
         PreviewPanel(config, showClock, running, previewWidth)
         Spacer(Modifier.height(6.dp))
+        if (showNameLine) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                val alternate = caption.alternateName
+                Text(
+                    caption.name.orEmpty(),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Pal.Text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = if (alternate == null) Modifier else Modifier.weight(1f, fill = false),
+                )
+                if (alternate != null) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        alternate,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Pal.TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+            }
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                captionText(creatureCaption(selected, config)),
+                captionText(caption, includeName = !showNameLine),
                 style = MaterialTheme.typography.labelSmall,
                 color = Pal.TextMuted,
                 maxLines = 1,
@@ -152,15 +180,17 @@ private fun AttentionStrip(attention: Attention, actions: AttentionActions) {
     }
 }
 
-/** "#386 · Attack form · shiny · female". */
+/** "#641 · Incarnate form · shiny · Flying". */
 @Composable
-private fun captionText(c: CreatureCaption): String {
+private fun captionText(c: CreatureCaption, includeName: Boolean): String {
     val sep = stringResource(R.string.caption_separator)
     val parts = buildList {
-        add(if (c.numbered) stringResource(R.string.caption_number, c.name) else c.name)
+        if (includeName) c.name?.let { add(it) }
+        c.number?.let { add(stringResource(R.string.caption_number, it)) }
         c.form?.let { add(stringResource(R.string.caption_form, it.replaceFirstChar { ch -> ch.uppercaseChar() })) }
         if (c.shiny) add(stringResource(R.string.caption_shiny))
         if (c.female) add(stringResource(R.string.caption_female))
+        if (c.types.isNotEmpty()) add(c.types.joinToString(" / "))
     }
     return parts.joinToString(sep)
 }

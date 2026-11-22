@@ -1,4 +1,5 @@
 .gradle/
+.kotlin/
 build/
 local.properties
 *.iml
@@ -6,4 +7,6 @@ local.properties
 .DS_Store
 tools/sprite-lab/out/
 __pycache__/
-.kotlin/
+creatures.json
+labels.csv
+*.apk

@@ -84,12 +84,13 @@ class BiomeClassifierTest {
                 p.colorful, p.white, p.grey, p.meanLight, p.coolNeutrals, p.share[t], p.light[t], p.sat[t],
             ).trimEnd() + "," + listOf(p.share, p.light, p.sat).joinToString(",") { a -> a.joinToString(" ") { "%.2f".format(java.util.Locale.ROOT, it) } } + "\n")
         }
-        val counts = Biome.entries.associateWith { b -> result.values.count { it == b } }
+        assertTrue(result.values.all { it in colorBiomes })
+        val counts = colorBiomes.associateWith { b -> result.values.count { it == b } }
         val n = result.size
         val report = StringBuilder("classified $n sprites\n")
         for ((b, c) in counts) report.append("%-9s %4d  %5.1f%%\n".format(java.util.Locale.ROOT, b.id, c, 100f * c / n))
         report.append("\n")
-        for (b in Biome.entries) report.append("${b.id}: ${result.filterValues { it == b }.keys.joinToString(" ")}\n")
+        for (b in colorBiomes) report.append("${b.id}: ${result.filterValues { it == b }.keys.joinToString(" ")}\n")
         outDir?.let { d ->
             d.mkdirs()
             File(d, "classification.txt").writeText(report.toString())
@@ -103,11 +104,13 @@ class BiomeClassifierTest {
         }
     }
 
+    private val colorBiomes = Biome.entries.filter { it.creatureType == null }
+
     private fun contactSheets(dir: File, result: Map<String, Biome>, sprites: Map<String, SpritePixels>) {
         val cw = 64
         val ch = 60
         // A small noon swatch of each biome to sit the sprites on.
-        val swatch = Biome.entries.associateWith { b ->
+        val swatch = colorBiomes.associateWith { b ->
             val s = Stage(cw, ch, SpriteDrawer { _, _, _, _, _, _, _, _ -> })
             s.setStyle(StageStyle(biome = b))
             s.renderScenery(0f, 12, 0)
@@ -142,6 +145,6 @@ class BiomeClassifierTest {
         }
         val first = result.keys.filter { it.toInt() <= 160 }
         sheet(first, "classified_first.png", 16)
-        for (b in Biome.entries) sheet(result.filterValues { it == b }.keys.toList(), "classified_${b.id}.png", 16)
+        for (b in colorBiomes) sheet(result.filterValues { it == b }.keys.toList(), "classified_${b.id}.png", 16)
     }
 }

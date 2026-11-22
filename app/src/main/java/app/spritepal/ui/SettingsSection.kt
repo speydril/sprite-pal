@@ -21,9 +21,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,8 +64,9 @@ class SettingsActions(
 fun SettingsSection(
     config: PetConfig,
     panel: PanelConfig,
-    /** Image of the selected creature as shown; auto picks the scene from it. */
+    /** The displayed image is used for automatic scenery when the type is unavailable. */
     creaturePath: String?,
+    primaryType: String?,
     /** Every registered action (for labels). */
     actions: List<RearAction>,
     /** The ids of the actions that work on this phone: what a gesture is offered. */
@@ -96,7 +102,9 @@ fun SettingsSection(
                 SettingBlock(
                     title = stringResource(R.string.settings_background),
                     body = stringResource(R.string.settings_background_body),
-                    below = { BackgroundChooser(backgroundChoice(config.background), creaturePath, on.onBackground) },
+                    below = {
+                        BackgroundChooser(backgroundChoice(config.background), creaturePath, primaryType, on.onBackground)
+                    },
                 )
             }
             PalCard {
@@ -207,36 +215,66 @@ private fun gestureName(g: ShellGesture): Int = when (g) {
     ShellGesture.SWIPE_RIGHT -> R.string.gesture_swipe_right
 }
 
-/**
- * Every background as a small rendered tile in a wrapped grid, so all twelve are visible at
- * once. Four columns on a phone (three rows, short enough to sit above the fold); fewer only
- * when there is no room.
- */
+private val TYPE_BACKGROUND_CHOICES = Biome.entries.filter { it.creatureType != null }.map { it.id }
+private val STANDARD_BACKGROUND_CHOICES = BACKGROUND_CHOICES - TYPE_BACKGROUND_CHOICES.toSet()
+
 @Composable
-private fun BackgroundChooser(selected: String, creaturePath: String?, onSelect: (String) -> Unit) {
-    val context = LocalContext.current
-    val autoBiome by produceState(creaturePath?.let { SceneThumbnails.cachedAutoBiome(it) }, creaturePath) {
-        value = creaturePath?.let { SceneThumbnails.cachedAutoBiome(it) ?: SceneThumbnails.autoBiome(context.applicationContext, it) }
+private fun BackgroundChooser(
+    selected: String,
+    creaturePath: String?,
+    primaryType: String?,
+    onSelect: (String) -> Unit,
+) {
+    val context = LocalContext.current.applicationContext
+    val typedBiome = Biome.forCreatureType(primaryType)
+    val autoBiome = typedBiome ?: key(creaturePath) {
+        val imageBiome by produceState(creaturePath?.let(SceneThumbnails::cachedAutoBiome)) {
+            value = creaturePath?.let {
+                SceneThumbnails.cachedAutoBiome(it) ?: SceneThumbnails.autoBiome(context, it)
+            }
+        }
+        imageBiome
     }
+    var showTypes by rememberSaveable { mutableStateOf(selected in TYPE_BACKGROUND_CHOICES) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val gap = Pal.Gap
         val columns = ((maxWidth + gap) / (TILE_MIN_WIDTH + gap)).toInt().coerceIn(2, 4)
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(gap)) {
-            BACKGROUND_CHOICES.chunked(columns).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    row.forEach { choice ->
-                        BackgroundTile(
-                            label = backgroundLabel(choice, autoBiome),
-                            look = sceneLook(choice, autoBiome),
-                            selected = choice == selected,
-                            onClick = { onSelect(choice) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    // Keep the last row's tiles the same width as the rest.
-                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-                }
+            BackgroundRows(STANDARD_BACKGROUND_CHOICES, selected, autoBiome, columns, onSelect)
+            TextButton(onClick = { showTypes = !showTypes }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                val title = if (showTypes) R.string.bg_hide_types else R.string.bg_show_types
+                val selectedType = Biome.fromId(selected)?.takeIf { it.creatureType != null }
+                Text(if (!showTypes && selectedType != null) {
+                    stringResource(R.string.bg_show_types_selected, stringResource(biomeName(selectedType)))
+                } else {
+                    stringResource(title)
+                })
             }
+            if (showTypes) BackgroundRows(TYPE_BACKGROUND_CHOICES, selected, autoBiome, columns, onSelect)
+        }
+    }
+}
+
+@Composable
+private fun BackgroundRows(
+    choices: List<String>,
+    selected: String,
+    autoBiome: Biome?,
+    columns: Int,
+    onSelect: (String) -> Unit,
+) {
+    choices.chunked(columns).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(Pal.Gap)) {
+            row.forEach { choice ->
+                BackgroundTile(
+                    label = backgroundLabel(choice, autoBiome),
+                    look = sceneLook(choice, autoBiome),
+                    selected = choice == selected,
+                    onClick = { onSelect(choice) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }
@@ -276,7 +314,9 @@ private fun backgroundLabel(choice: String, autoBiome: Biome?): String = when (c
         autoBiome?.let { stringResource(R.string.bg_auto_resolved, stringResource(biomeName(it)).lowercase()) }
             ?: stringResource(R.string.bg_auto)
     PetConfig.BACKGROUND_BLACK -> stringResource(R.string.bg_black)
-    else -> Biome.fromId(choice)?.let { stringResource(biomeName(it)) } ?: choice
+    else -> Biome.fromId(choice)?.let { biome ->
+        biome.creatureType?.replaceFirstChar { it.uppercase() } ?: stringResource(biomeName(biome))
+    } ?: choice
 }
 
 private fun biomeName(b: Biome): Int = when (b) {
@@ -290,6 +330,24 @@ private fun biomeName(b: Biome): Int = when (b) {
     Biome.MOUNTAIN -> R.string.bg_mountain
     Biome.CLOUDS -> R.string.bg_clouds
     Biome.BLOSSOM -> R.string.bg_blossom
+    Biome.TYPE_BUG -> R.string.bg_type_bug
+    Biome.TYPE_DARK -> R.string.bg_type_dark
+    Biome.TYPE_DRAGON -> R.string.bg_type_dragon
+    Biome.TYPE_ELECTRIC -> R.string.bg_type_electric
+    Biome.TYPE_FAIRY -> R.string.bg_type_fairy
+    Biome.TYPE_FIGHTING -> R.string.bg_type_fighting
+    Biome.TYPE_FIRE -> R.string.bg_type_fire
+    Biome.TYPE_FLYING -> R.string.bg_type_flying
+    Biome.TYPE_GHOST -> R.string.bg_type_ghost
+    Biome.TYPE_GRASS -> R.string.bg_type_grass
+    Biome.TYPE_GROUND -> R.string.bg_type_ground
+    Biome.TYPE_ICE -> R.string.bg_type_ice
+    Biome.TYPE_NORMAL -> R.string.bg_type_normal
+    Biome.TYPE_POISON -> R.string.bg_type_poison
+    Biome.TYPE_PSYCHIC -> R.string.bg_type_psychic
+    Biome.TYPE_ROCK -> R.string.bg_type_rock
+    Biome.TYPE_STEEL -> R.string.bg_type_steel
+    Biome.TYPE_WATER -> R.string.bg_type_water
 }
 
 private val TILE_MIN_WIDTH = 72.dp

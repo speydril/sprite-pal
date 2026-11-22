@@ -17,21 +17,36 @@ import app.spritepal.stage.Biome
 
 object SpriteLabels {
 
-    /** "25", "386 attack", "550 blue striped", "Egg", "Egg alt". */
-    fun label(entry: SpriteEntry): String = listOfNotNull(primary(entry), secondary(entry)).joinToString(" ")
+    fun names(entry: SpriteEntry, preferGerman: Boolean = false): List<String> {
+        val names = if (preferGerman) listOfNotNull(entry.labelDe, entry.label) else listOfNotNull(entry.label, entry.labelDe)
+        return names.distinctBy { it.lowercase() }
+    }
 
-    /** The big line of a grid cell: the number without leading zeros, or a word for odd ones. */
-    fun primary(entry: SpriteEntry): String =
+    fun label(entry: SpriteEntry, preferGerman: Boolean = false): String =
+        listOfNotNull(primary(entry, preferGerman), secondary(entry)).joinToString(" ")
+
+    /** The big line of a grid cell, with the number as a fallback. */
+    fun primary(entry: SpriteEntry, preferGerman: Boolean = false): String =
+        names(entry, preferGerman).firstOrNull() ?: fallbackName(entry)
+
+    private fun fallbackName(entry: SpriteEntry): String =
         entry.number?.toString() ?: specialParts(entry.id).first().replaceFirstChar { it.uppercaseChar() }
 
-    /** The small line of a grid cell: the form, if any. */
-    fun secondary(entry: SpriteEntry): String? =
+    /** The small line of a grid cell, including the number when the name is on the first line. */
+    fun secondary(entry: SpriteEntry): String? {
+        val number = entry.number?.takeIf { entry.label != null || entry.labelDe != null }
+        return listOfNotNull(number?.let { "#$it" }, form(entry)).joinToString(" · ").ifEmpty { null }
+    }
+
+    fun form(entry: SpriteEntry): String? =
         if (entry.number != null) {
             entry.form?.replace('-', ' ')?.trim()?.ifEmpty { null }
         } else {
             // Suffixes on the un-numbered files are names, not descriptions: keep them out.
             if (specialParts(entry.id).size > 1) "alt" else null
         }
+
+    fun fallbackLabel(entry: SpriteEntry): String = listOfNotNull(fallbackName(entry), form(entry)).joinToString(" ")
 
     /** "0egg-x" -> ["egg", "x"]; never empty. */
     private fun specialParts(id: String): List<String> {
@@ -45,10 +60,22 @@ object SpriteLabels {
 /** Which creatures the picker lists before any search: all of them, the favourites, or the recent picks. */
 enum class PickerFilter { ALL, FAVOURITES, RECENT }
 
+private val lastNumberByGeneration = intArrayOf(151, 251, 386, 493, 649, 721, 809, 905, 1025)
+
+private fun SpriteEntry.generation(): Int? {
+    val number = number?.takeIf { it > 0 } ?: return null
+    val index = lastNumberByGeneration.indexOfFirst { number <= it }
+    return if (index >= 0) index + 1 else null
+}
+
+fun spriteGenerations(entries: List<SpriteEntry>): List<Int> =
+    entries.mapNotNull { it.generation() }.distinct().sorted()
+
 /**
  * The sprites to show for a search [query] and [filter]. Digits match the start of the number
- * ("25" finds 25 and 250-259, exact match first; leading zeros are ignored); words match the
- * label ("attack", "egg"). Several terms must all match. [PickerFilter.RECENT] lists [recents]
+ * ("25" finds 25 and 250-259, exact match first; leading zeros are ignored). Words match names
+ * by prefix in either language, as well as forms and unnumbered sprites. All terms must match.
+ * [PickerFilter.RECENT] lists [recents]
  * newest first (ids no longer in the catalog are skipped); the others keep catalog order.
  */
 fun filterSprites(
@@ -57,8 +84,9 @@ fun filterSprites(
     filter: PickerFilter,
     favourites: Set<String>,
     recents: List<String> = emptyList(),
+    generation: Int? = null,
 ): List<SpriteEntry> {
-    val pool = when (filter) {
+    val filtered = when (filter) {
         PickerFilter.ALL -> entries
         PickerFilter.FAVOURITES -> entries.filter { it.id in favourites }
         PickerFilter.RECENT -> {
@@ -66,6 +94,7 @@ fun filterSprites(
             recents.mapNotNull { byId[it] }
         }
     }
+    val pool = if (generation == null) filtered else filtered.filter { it.generation() == generation }
     val terms = searchTerms(query)
     if (terms.isEmpty()) return pool
     val numberTerm = numberTerm(terms)
@@ -76,28 +105,43 @@ fun filterSprites(
             numberTerm.isEmpty() -> e.number != null // "0", "00": every numbered one
             else -> e.number?.toString()?.startsWith(numberTerm) == true
         }
-        numberOk && wordTerms.all { w -> SpriteLabels.label(e).lowercase().contains(w) }
+        numberOk && (wordTerms.isEmpty() || matchesWords(e, wordTerms))
     }
-    if (numberTerm.isNullOrEmpty()) return matches
-    val exact = numberTerm.toInt()
+    val exact = numberTerm?.toIntOrNull() ?: return matches
     // Stable partition: exact number first (all its forms), then the rest.
     return matches.filter { it.number == exact } + matches.filter { it.number != exact }
 }
 
-private fun searchTerms(query: String): List<String> = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+private val searchWord = Regex("[\\p{L}\\p{M}\\p{N}]+|[♀♂]")
+
+private fun searchTerms(query: String): List<String> = searchWord.findAll(query.lowercase()).map { it.value }.toList()
+
+private fun matchesWords(entry: SpriteEntry, terms: List<String>): Boolean {
+    val nameWords = SpriteLabels.names(entry).flatMap(::searchTerms)
+    val fallback = SpriteLabels.fallbackLabel(entry).lowercase()
+    return terms.all { term -> nameWords.any { it.startsWith(term) } || fallback.contains(term) }
+}
 
 /** The first all-digit term without leading zeros ("" for "0"); null when there is none. */
 private fun numberTerm(terms: List<String>): String? = terms.firstOrNull { t -> t.all { it.isDigit() } }?.trimStart('0')
 
 /**
  * What the keyboard's search key picks from [results] (as [filterSprites] returned them for
- * [query]), so "641" then search selects 641 without a tap on the grid: the only result, or
- * the creature with exactly the typed number. Null when the choice is not clear.
+ * [query]): the only result, an exact number, or an exact name shared by a creature's forms.
+ * An exact name picks the base form when present. Null when the choice is not clear.
  */
 fun searchPick(results: List<SpriteEntry>, query: String): SpriteEntry? {
     results.singleOrNull()?.let { return it }
-    val exact = numberTerm(searchTerms(query))?.toIntOrNull() ?: return null
-    return results.firstOrNull { it.number == exact }
+    val terms = searchTerms(query)
+    val number = numberTerm(terms)?.toIntOrNull()
+    if (number != null) results.firstOrNull { it.number == number }?.let { return it }
+    val words = terms.filterNot { term -> term.all { it.isDigit() } }
+    if (words.isEmpty()) return null
+    val exactNames = results.filter { entry -> SpriteLabels.names(entry).any { searchTerms(it) == words } }
+    exactNames.singleOrNull()?.let { return it }
+    val exactNumber = exactNames.firstOrNull()?.number ?: return null
+    if (exactNames.any { it.number != exactNumber }) return null
+    return exactNames.firstOrNull { it.form == null } ?: exactNames.first()
 }
 
 /** Where reading the creature list stands. */
@@ -111,12 +155,20 @@ fun catalogLoad(result: Result<List<SpriteEntry>>): CatalogLoad =
     if (result.getOrNull().isNullOrEmpty()) CatalogLoad.FAILED else CatalogLoad.READY
 
 /** The line above the grid, if any: why it is empty, or how to make a favourite. */
-enum class PickerNoteKind { LOADING, LOAD_FAILED, NO_MATCH, NO_FAVOURITES, FAVOURITE_HINT }
+enum class PickerNoteKind { LOADING, LOAD_FAILED, NO_MATCH, NO_GENERATION_MATCH, NO_FAVOURITES, FAVOURITE_HINT }
 
-fun pickerNote(catalog: CatalogLoad, empty: Boolean, searching: Boolean, filter: PickerFilter, hasFavourites: Boolean): PickerNoteKind? = when {
+fun pickerNote(
+    catalog: CatalogLoad,
+    empty: Boolean,
+    searching: Boolean,
+    filter: PickerFilter,
+    hasFavourites: Boolean,
+    generation: Int? = null,
+): PickerNoteKind? = when {
     catalog == CatalogLoad.LOADING -> PickerNoteKind.LOADING
     catalog == CatalogLoad.FAILED -> PickerNoteKind.LOAD_FAILED
     empty && searching -> PickerNoteKind.NO_MATCH
+    empty && generation != null && (filter != PickerFilter.FAVOURITES || hasFavourites) -> PickerNoteKind.NO_GENERATION_MATCH
     empty && filter == PickerFilter.FAVOURITES -> PickerNoteKind.NO_FAVOURITES
     !hasFavourites && filter == PickerFilter.ALL -> PickerNoteKind.FAVOURITE_HINT
     else -> null
@@ -142,28 +194,34 @@ fun PetConfig.withSprite(entry: SpriteEntry): PetConfig = copy(
 
 /**
  * What the line under the preview says about the selected creature, as parts the UI words:
- * [name] ("386", "Egg"), the [form] if any ("attack"), and the looks actually in effect.
- * [numbered] tells the UI whether to prefix the name with "#".
+ * [name] and [alternateName] when available, the [number] and [form], looks in effect, and [types].
  */
 data class CreatureCaption(
-    val name: String,
-    val numbered: Boolean,
+    val name: String?,
+    val number: String?,
     val form: String?,
     val shiny: Boolean,
     val female: Boolean,
+    val alternateName: String? = null,
+    val types: List<String> = emptyList(),
 )
 
-fun creatureCaption(entry: SpriteEntry?, config: PetConfig): CreatureCaption {
+fun creatureCaption(entry: SpriteEntry?, config: PetConfig, preferGerman: Boolean = false): CreatureCaption {
     // Before the catalog loads (or if the saved id is gone) the id still names the creature;
     // which looks exist is unknown then, so the saved choice is shown as is.
     val e = entry ?: SpriteEntry(config.spriteId, 0)
-    val numbered = e.number != null
+    val names = SpriteLabels.names(e, preferGerman)
+    val unnamedSpecial = names.isEmpty() && e.number == null
     return CreatureCaption(
-        name = if (numbered) SpriteLabels.primary(e) else SpriteLabels.label(e),
-        numbered = numbered,
-        form = if (numbered) SpriteLabels.secondary(e) else null,
+        name = if (unnamedSpecial) SpriteLabels.fallbackLabel(e) else names.firstOrNull(),
+        number = e.number?.toString(),
+        form = if (unnamedSpecial) null else SpriteLabels.form(e),
         shiny = config.shiny && (entry == null || entry.hasShiny()),
         female = config.female && (entry == null || entry.hasFemale()),
+        alternateName = names.getOrNull(1),
+        types = if (names.isEmpty()) emptyList() else e.types.map { type ->
+            type.replaceFirstChar { it.uppercaseChar() }
+        },
     )
 }
 

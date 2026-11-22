@@ -50,6 +50,13 @@ class UiLogicTest {
         assertNull(SpriteLabels.secondary(e("0025")))
     }
 
+    @Test fun `name and number form take separate cell lines`() {
+        val entry = e("0641-incarnate").copy(label = "Stormy", labelDe = "Sturmwind")
+        assertEquals("Stormy", SpriteLabels.primary(entry))
+        assertEquals("Sturmwind", SpriteLabels.primary(entry, preferGerman = true))
+        assertEquals("#641 · incarnate", SpriteLabels.secondary(entry))
+    }
+
     @Test fun `un-numbered files get a capitalised word and never their suffix name`() {
         assertEquals("Egg", SpriteLabels.label(e("0egg")))
         assertEquals("Egg alt", SpriteLabels.label(e("0egg-manaphy")))
@@ -61,6 +68,29 @@ class UiLogicTest {
 
     @Test fun `blank query returns everything in catalog order`() {
         assertEquals(ids(catalog), ids(filterSprites(catalog, "  ", PickerFilter.ALL, emptySet())))
+    }
+
+    @Test fun `generation choices follow sprite numbers and forms inherit their generation`() {
+        val entries = listOf(e("0649-form"), e("0151"), e("0152"), e("0egg"), e("9999"), e("0000"))
+        assertEquals(listOf(1, 2, 5), spriteGenerations(entries))
+        assertEquals(listOf("0649-form"), ids(filterSprites(entries, "", PickerFilter.ALL, emptySet(), generation = 5)))
+        assertEquals(ids(entries), ids(filterSprites(entries, "", PickerFilter.ALL, emptySet())))
+    }
+
+    @Test fun `generation combines with name search favourites and recent order`() {
+        val entries = listOf(
+            e("0151").copy(label = "Glowing Fern"),
+            e("0152").copy(label = "Fern"),
+            e("0153-form").copy(labelDe = "Farn"),
+        )
+        val favourites = setOf("0151", "0153-form")
+        assertEquals(listOf("0153-form"), ids(filterSprites(entries, "far", PickerFilter.FAVOURITES, favourites, generation = 2)))
+        assertEquals(listOf("0153-form", "0152"), ids(filterSprites(
+            entries, "", PickerFilter.RECENT, favourites, listOf("0151", "0153-form", "0152"), generation = 2,
+        )))
+        assertEquals(PickerNoteKind.NO_GENERATION_MATCH, pickerNote(
+            CatalogLoad.READY, empty = true, searching = false, PickerFilter.RECENT, hasFavourites = true, generation = 2,
+        ))
     }
 
     @Test fun `number matches by prefix with the exact number first`() {
@@ -79,6 +109,25 @@ class UiLogicTest {
         assertEquals(listOf("0386-attack"), ids(filterSprites(catalog, "386 att", PickerFilter.ALL, emptySet())))
         assertEquals(listOf("0egg", "0egg-manaphy"), ids(filterSprites(catalog, "EGG", PickerFilter.ALL, emptySet())))
         assertEquals(listOf("0550-blue-striped"), ids(filterSprites(catalog, "striped", PickerFilter.ALL, emptySet())))
+    }
+
+    @Test fun `search matches case-insensitive word prefixes in either language`() {
+        val entry = e("0641-incarnate").copy(label = "Little Storm", labelDe = "Kleiner Föhn")
+        val entries = catalog + entry
+        fun search(query: String) = filterSprites(entries, query, PickerFilter.ALL, emptySet())
+        assertEquals(listOf(entry), search("STOR"))
+        assertEquals(listOf(entry), search("fÖH"))
+        assertEquals(listOf(entry), search("#0641 klein"))
+        assertTrue(search("torm").isEmpty())
+        assertTrue(search("641999999999").isEmpty())
+    }
+
+    @Test fun `sex symbols in names distinguish otherwise identical search results`() {
+        val first = e("0641").copy(label = "Stormy♀")
+        val second = e("0642").copy(label = "Stormy♂")
+        val entries = listOf(first, second)
+        assertEquals(listOf(first), filterSprites(entries, "stormy ♀", PickerFilter.ALL, emptySet()))
+        assertNull(searchPick(entries, "stormy"))
     }
 
     @Test fun `hidden suffix names are not searchable`() {
@@ -130,6 +179,19 @@ class UiLogicTest {
         assertNull(searchPick(emptyList(), "999"))
     }
 
+    @Test fun `search key prefers an exact bilingual name and its base form`() {
+        val form = e("0641-incarnate").copy(label = "Stormy", labelDe = "Sturmwind")
+        val base = form.copy(id = "0641")
+        val other = e("0642").copy(label = "Stormy Clouds", labelDe = "Sturmwind Wolken")
+        val entries = listOf(form, base, other)
+        fun pick(query: String) = searchPick(filterSprites(entries, query, PickerFilter.ALL, emptySet()), query)
+        assertEquals(base, pick("STURMWIND"))
+        assertEquals(base, pick("64 Sturmwind"))
+        assertEquals(other, pick("cloud"))
+        assertNull(pick("storm"))
+        assertNull(pick("64 storm"))
+    }
+
     @Test fun `picker note explains an empty grid, else hints at favourites on the full list`() {
         assertEquals(PickerNoteKind.LOADING, pickerNote(CatalogLoad.LOADING, empty = true, searching = false, PickerFilter.ALL, hasFavourites = false))
         assertEquals(PickerNoteKind.LOAD_FAILED, pickerNote(CatalogLoad.FAILED, empty = true, searching = false, PickerFilter.ALL, hasFavourites = false))
@@ -164,11 +226,11 @@ class UiLogicTest {
     @Test fun `caption splits number, form and the looks in effect`() {
         val entry = e("0386-attack", plain or shiny)
         assertEquals(
-            CreatureCaption(name = "386", numbered = true, form = "attack", shiny = true, female = false),
+            CreatureCaption(name = null, number = "386", form = "attack", shiny = true, female = false),
             creatureCaption(entry, PetConfig(spriteId = entry.id, shiny = true, female = true)),
         )
         assertEquals(
-            CreatureCaption(name = "386", numbered = true, form = null, shiny = false, female = false),
+            CreatureCaption(name = null, number = "386", form = null, shiny = false, female = false),
             creatureCaption(e("0386"), PetConfig(spriteId = "0386")),
         )
         assertEquals("blue striped", creatureCaption(e("0550-blue-striped"), PetConfig()).form)
@@ -177,13 +239,30 @@ class UiLogicTest {
     @Test fun `caption for un-numbered creatures has no form and no number sign`() {
         val c = creatureCaption(e("0egg-manaphy"), PetConfig(spriteId = "0egg-manaphy"))
         assertEquals("Egg alt", c.name)
-        assertFalse(c.numbered)
+        assertNull(c.number)
         assertNull(c.form)
+    }
+
+    @Test fun `caption keeps both names and the number in display order`() {
+        val entry = e("0641-incarnate").copy(label = "Stormy", labelDe = "Sturmwind")
+        val caption = creatureCaption(entry, PetConfig(), preferGerman = true)
+        assertEquals("Sturmwind", caption.name)
+        assertEquals("Stormy", caption.alternateName)
+        assertEquals("641", caption.number)
+        assertEquals("incarnate", caption.form)
+        assertNull(creatureCaption(entry.copy(label = "Sturmwind"), PetConfig()).alternateName)
+        assertEquals("Sturmwind", creatureCaption(entry.copy(label = null), PetConfig()).name)
+    }
+
+    @Test fun `caption keeps both types in order for named creatures`() {
+        val entry = e("0641").copy(label = "Stormy", types = listOf("flying", "electric"))
+        assertEquals(listOf("Flying", "Electric"), creatureCaption(entry, PetConfig()).types)
+        assertTrue(creatureCaption(entry.copy(label = null), PetConfig()).types.isEmpty())
     }
 
     @Test fun `caption before the catalog loads reads the saved id`() {
         val c = creatureCaption(null, PetConfig(spriteId = "0777-ordinary", shiny = true))
-        assertEquals(CreatureCaption("777", true, "ordinary", shiny = true, female = false), c)
+        assertEquals(CreatureCaption(null, "777", "ordinary", shiny = true, female = false), c)
     }
 
     // ---------------------------------------------------------------------------- settings
@@ -222,7 +301,6 @@ class UiLogicTest {
         assertEquals(PetConfig.BACKGROUND_AUTO, BACKGROUND_CHOICES.first())
         assertEquals(PetConfig.BACKGROUND_BLACK, BACKGROUND_CHOICES.last())
         assertEquals(Biome.entries.map { it.id }, BACKGROUND_CHOICES.subList(1, BACKGROUND_CHOICES.size - 1))
-        assertEquals(12, BACKGROUND_CHOICES.size)
         assertEquals(BACKGROUND_CHOICES.size, BACKGROUND_CHOICES.toSet().size)
     }
 

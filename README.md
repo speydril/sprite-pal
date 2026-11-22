@@ -45,11 +45,11 @@ the back screen or do nothing. Swipe right opens the camera until you choose oth
 is offered only on phones that have Xiaomi's camera app. Locking the phone while the camera is on
 the back closes it, and the creature is what shows after the lock.
 
-The scene behind it is chosen to suit the creature, from the colours of its own image: reds and
+The automatic background uses the creature's primary type when available. Without type metadata,
+it uses the colours of the creature's image: reds and
 oranges get a volcano, blues a beach, deep greens a forest, purples a cave, greys a mountain,
 pinks a blossom meadow, pale blues and whites snow, sandy browns a desert, light hovering
-creatures a sea of clouds, and the rest a meadow. Colour is all it goes by, so some picks will
-look wrong (an orange fish lands by the volcano); any scene, or plain black, can be chosen by
+creatures a sea of clouds, and the rest a meadow. You can choose any scene or plain black by
 hand in Settings. The sky follows the time of day in every scene. The scene drifts by a pixel or two and the creature
 never stands still for long, so an always-lit OLED doesn't get a fixed image.
 
@@ -61,6 +61,21 @@ with optional `back/`, `shiny/` and `female/` subfolders in any nesting of that 
 creature is a single still image; all motion is computed (see [How it moves](#how-it-moves)).
 
 If the images you use are someone else's artwork, keep the build to yourself.
+
+Optional names and types go in a UTF-8 `creatures.json` beside the images or in their parent
+folder. Use `-PlabelsFile=/path/to/creatures.json` to choose another file. The file is keyed by
+number or exact image ID. Each field on an exact ID takes precedence over the same field on the
+number. `label` is English, `labelDe` is German, and `types` lists lowercase type IDs with the
+primary type first. Blank names are skipped. An empty `types` array clears inherited types.
+
+```json
+{
+  "0641": {"label": "Stormy", "labelDe": "Stürmchen", "types": ["flying"]},
+  "0641-extra": {"types": ["electric", "flying"]}
+}
+```
+
+Keep third-party metadata outside the repository and for personal sideloading.
 
 ## Build and install
 
@@ -110,8 +125,8 @@ The live preview, shaped like the rear screen, and the on/off button stay at the
 you do; a bar at the bottom switches between three tabs, each keeping its own scroll position
 (tap the open tab again to jump to its top):
 
-- **Creature**: the selected creature's Shiny / Female looks and favourite star, number search
-  and an All / ★ favourites / recent switch stay put above the grid. Type a number and press the
+- **Creature**: the selected creature's Shiny / Female looks and favourite star, name and number
+  search, a generation filter, and an All / ★ favourites / recent switch stay put above the grid. Press the
   keyboard's search key to pick that creature straight away. Long-press a creature to make it a
   favourite.
 - **Settings**: size and background first (visible with the preview at full size), then what

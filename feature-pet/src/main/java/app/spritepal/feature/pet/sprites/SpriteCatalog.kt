@@ -7,7 +7,13 @@ import org.json.JSONObject
  * One creature image set, as listed in the packed `sprites/index.json`.
  * [mask] bit n is set when the variant n = back(1) | shiny(2) | female(4) exists.
  */
-data class SpriteEntry(val id: String, val mask: Int) {
+data class SpriteEntry(
+    val id: String,
+    val mask: Int,
+    val label: String? = null,
+    val labelDe: String? = null,
+    val types: List<String> = emptyList(),
+) {
     /** Leading four-digit number, or null for the odd ones out ("0egg", "0substitute"). */
     val number: Int? = NUMBERED.find(id)?.groupValues?.get(1)?.toInt()
 
@@ -63,7 +69,15 @@ object SpriteCatalog {
         val arr = JSONObject(json).getJSONArray("sprites")
         return List(arr.length()) { i ->
             val o = arr.getJSONObject(i)
-            SpriteEntry(o.getString("id"), o.getInt("v"))
+            val types = o.optJSONArray("types")
+            SpriteEntry(
+                id = o.getString("id"),
+                mask = o.getInt("v"),
+                label = (o.opt("label") as? String)?.takeIf(String::isNotBlank),
+                labelDe = (o.opt("labelDe") as? String)?.takeIf(String::isNotBlank),
+                types = List(types?.length() ?: 0) { types?.opt(it) }
+                    .mapNotNull { (it as? String)?.takeIf(String::isNotBlank) },
+            )
         }
     }
 }

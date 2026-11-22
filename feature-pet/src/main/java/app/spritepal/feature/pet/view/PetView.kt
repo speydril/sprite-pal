@@ -438,7 +438,8 @@ class PetView @JvmOverloads constructor(
             // Once per sprite, here off the main thread; used while the setting is "auto".
             val biome = result?.let {
                 try {
-                    Biomes.forSprite(it.front.argb, it.front.info)
+                    Biome.forCreatureType(it.primaryType)
+                        ?: Biomes.forSprite(it.front.argb, it.front.info)
                 } catch (t: Throwable) {
                     if (t is VirtualMachineError) throw t
                     Log.w(TAG, "Could not pick a biome for ${cfg.spriteId}", t)

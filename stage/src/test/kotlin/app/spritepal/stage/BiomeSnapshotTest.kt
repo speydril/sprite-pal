@@ -28,7 +28,27 @@ class BiomeSnapshotTest {
         Biome.MOUNTAIN to listOf("0074", "0095", "0039"),
         Biome.CLOUDS to listOf("0012", "0333", "0149"),
         Biome.BLOSSOM to listOf("0035", "0039", "0007"),
+        Biome.TYPE_BUG to listOf("0010", "0012", "0149"),
+        Biome.TYPE_DARK to listOf("0197", "0215", "0133"),
+        Biome.TYPE_DRAGON to listOf("0147", "0149", "0010"),
+        Biome.TYPE_ELECTRIC to listOf("0025", "0081", "0027"),
+        Biome.TYPE_FAIRY to listOf("0035", "0039", "0094"),
+        Biome.TYPE_FIGHTING to listOf("0066", "0056", "0007"),
+        Biome.TYPE_FIRE to listOf("0004", "0037", "0144"),
+        Biome.TYPE_FLYING to listOf("0641-incarnate", "0333", "0050"),
+        Biome.TYPE_GHOST to listOf("0092", "0094", "0025"),
+        Biome.TYPE_GRASS to listOf("0001", "0152", "0004"),
+        Biome.TYPE_GROUND to listOf("0027", "0050", "0144"),
+        Biome.TYPE_ICE to listOf("0087", "0144", "0004"),
+        Biome.TYPE_NORMAL to listOf("0133", "0143", "0249"),
+        Biome.TYPE_POISON to listOf("0023", "0088", "0016"),
+        Biome.TYPE_PSYCHIC to listOf("0063", "0150", "0197"),
+        Biome.TYPE_ROCK to listOf("0074", "0095", "0035"),
+        Biome.TYPE_STEEL to listOf("0208", "0379", "0004"),
+        Biome.TYPE_WATER to listOf("0007", "0131", "0025"),
     )
+
+    private fun Int.ceilDiv(divisor: Int) = (this + divisor - 1) / divisor
 
     private val hours = listOf(6, 12, 18, 23)
 
@@ -100,7 +120,7 @@ class BiomeSnapshotTest {
         val w = 181
         val h = 119
         for (hour in listOf(12, 21)) {
-            val sheet = Sheet(5, 2, w, h, 2)
+            val sheet = Sheet(5, Biome.entries.size.ceilDiv(5), w, h, 2)
             for ((i, biome) in Biome.entries.withIndex()) {
                 val sp = TestSprites.load(cast.getValue(biome).first())
                 sheet.put(i % 5, i / 5, shoot(biome, w, h, sp, hour))
@@ -114,12 +134,13 @@ class BiomeSnapshotTest {
     fun sizes() {
         val dir = outDir ?: return
         val sp = TestSprites.load("0025") ?: TestSprites.blob()
-        val big = Sheet(2, 5, 456, 298, 1)
-        val small = Sheet(5, 4, 181, 119, 1)
+        val big = Sheet(2, Biome.entries.size.ceilDiv(2), 456, 298, 1)
+        val smallRows = Biome.entries.size.ceilDiv(5)
+        val small = Sheet(5, smallRows * 2, 181, 119, 1)
         for ((i, biome) in Biome.entries.withIndex()) {
             big.put(i % 2, i / 2, shoot(biome, 456, 298, sp, if (i % 3 == 0) 22 else 13))
             small.put(i % 5, i / 5, shoot(biome, 181, 119, sp, 9))
-            small.put(i % 5, 2 + i / 5, shoot(biome, 64, 48, null, 20), 64, 48)
+            small.put(i % 5, smallRows + i / 5, shoot(biome, 64, 48, null, 20), 64, 48)
         }
         big.save(dir, "size_large.png")
         small.save(dir, "size_small.png")
@@ -133,7 +154,7 @@ class BiomeSnapshotTest {
         val h = 119
         val frames = 4
         for (biome in Biome.entries) {
-            val hour = if (biome == Biome.FOREST) 22 else 10
+            val hour = if (Scenes.of(biome).ambient == AmbientKind.FIREFLIES) 22 else 10
             val s = Stage(w, h, TestSprites.drawer)
             s.setStyle(StageStyle(biome = biome))
             val sheet = Sheet(frames, 1, w, h, 2)

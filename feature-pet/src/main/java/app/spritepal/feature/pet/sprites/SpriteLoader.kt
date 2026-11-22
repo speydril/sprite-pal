@@ -8,7 +8,12 @@ import app.spritepal.pet.SpriteWarp
 import app.spritepal.stage.SpritePixels
 
 /** The creature's images for one config. [back] is null when the set has no back view. */
-class LoadedSprites(val id: String, val front: SpritePixels, val back: SpritePixels?)
+class LoadedSprites(
+    val id: String,
+    val front: SpritePixels,
+    val back: SpritePixels?,
+    val primaryType: String? = null,
+)
 
 /** Reads packed sprite assets into pixel arrays. Blocking: call off the main thread. */
 object SpriteLoader {
@@ -31,7 +36,7 @@ object SpriteLoader {
         val back = if (entry.has(back = true)) {
             decode(context, entry.assetPath(back = true, shiny = config.shiny, female = config.female))
         } else null
-        return LoadedSprites(entry.id, front, back)
+        return LoadedSprites(entry.id, front, back, entry.types.firstOrNull())
     }
 
     /**

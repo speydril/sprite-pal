@@ -9,6 +9,7 @@ import java.lang.management.ManagementFactory
 import java.util.zip.CRC32
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class BiomeTest {
@@ -111,6 +112,21 @@ class BiomeTest {
     }
 
     @Test
+    fun everyCreatureTypeHasItsOwnSelectableBiome() {
+        val types = ("normal fighting flying poison ground rock bug ghost steel " +
+            "fire water grass electric psychic ice dragon dark fairy").split(' ')
+        val choices = types.map { type ->
+            val biome = requireNotNull(Biome.forCreatureType(type))
+            assertEquals(biome, Biome.fromId(biome.id))
+            assertEquals(type, biome.creatureType)
+            biome
+        }
+        assertEquals(types.size, choices.toSet().size)
+        assertNull(Biome.forCreatureType(null))
+        assertNull(Biome.forCreatureType("unknown"))
+    }
+
+    @Test
     fun blackStyleWinsOverBiome() {
         for (biome in Biome.entries) {
             val s = Stage(181, 119, nobody)
@@ -143,7 +159,7 @@ class BiomeTest {
         for (biome in Biome.entries) {
             val s = Stage(302, 191, nobody)
             s.setStyle(StageStyle(biome = biome))
-            val hour = if (biome == Biome.FOREST) 23 else 12
+            val hour = if (Scenes.of(biome).ambient == AmbientKind.FIREFLIES) 23 else 12
             s.render(0f, standing(s), blob, null, hour, 0)
             val first = s.pixels.copyOf()
             var changed = false

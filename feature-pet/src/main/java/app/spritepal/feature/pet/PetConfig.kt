@@ -16,8 +16,8 @@ data class PetConfig(
     /** Screen pixels per world pixel, in [SCALES]: 2 = small creature with lots of room, 5 = biggest. */
     val worldScale: Int = 3,
     /**
-     * The scene behind the creature: [BACKGROUND_AUTO] picks one that suits the creature's
-     * colours, [BACKGROUND_BLACK] is plain black, anything else is a `Biome.id` ("forest", ...).
+     * The scene behind the creature: [BACKGROUND_AUTO] uses the creature's type or image colours.
+     * [BACKGROUND_BLACK] is plain black, and other choices are stored as `Biome.id`.
      * An id this build does not know is treated as auto.
      */
     val background: String = BACKGROUND_AUTO,

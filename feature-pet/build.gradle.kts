@@ -1,4 +1,5 @@
 import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
 
 // The creature as a rear page: PetPage, PetView and its helpers, the sprite catalog, and the
 // packing of sprite images into this module's assets (merged into the APK at the same paths).
@@ -52,12 +53,17 @@ abstract class PackSprites : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val source: DirectoryProperty
 
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.ABSOLUTE)
+    abstract val labelsFiles: ConfigurableFileCollection
+
     @get:OutputDirectory
     abstract val output: DirectoryProperty
 
     @TaskAction
     fun pack() {
         val src = source.get().asFile
+        val labels = labelsFiles.firstOrNull { it.isFile }?.let(::readLabels).orEmpty()
         val out = output.get().asFile
         out.deleteRecursively()
         val dest = File(out, "sprites").apply { mkdirs() }
@@ -81,16 +87,43 @@ abstract class PackSprites : DefaultTask() {
                     file.copyTo(File(dest, "$dir$id.png"), overwrite = true)
                 }
             }
-            mapOf("id" to id, "v" to mask)
+            val numberId = id.substringBefore('-').takeIf { it.length == 4 && it.all(Char::isDigit) }
+            val number = numberId?.toIntOrNull()?.toString()
+            mapOf("id" to id, "v" to mask) + labels[number].orEmpty() +
+                labels[numberId].orEmpty() + labels[id].orEmpty()
         }
         File(dest, "index.json").writeText(JsonOutput.toJson(mapOf("sprites" to entries)))
         logger.lifecycle("Packed ${entries.size} sprites from $src")
     }
+
+    private fun readLabels(file: File): Map<String, Map<String, Any>> {
+        val entries = JsonSlurper().parse(file, "UTF-8") as? Map<*, *>
+            ?: throw GradleException("Expected an object keyed by sprite number or ID in $file")
+        return entries.entries.associate { (id, value) ->
+            val fields = value as? Map<*, *>
+                ?: throw GradleException("Expected an object for sprite $id in $file")
+            id.toString() to buildMap {
+                for (key in listOf("label", "labelDe")) {
+                    (fields[key] as? String)?.trim()?.takeIf(String::isNotEmpty)?.let { put(key, it) }
+                }
+                val types = (fields["types"] as? List<*>)?.mapNotNull {
+                    (it as? String)?.trim()?.takeIf(String::isNotEmpty)
+                }
+                if (types != null) put("types", types)
+            }
+        }
+    }
 }
 
 val spriteDir = providers.gradleProperty("spriteDir").orElse("../Gen5")
+val labelsFile = providers.gradleProperty("labelsFile")
 val packSprites = tasks.register<PackSprites>("packSprites") {
-    source.set(rootProject.layout.projectDirectory.dir(spriteDir))
+    val projectDir = rootProject.layout.projectDirectory
+    source.set(projectDir.dir(spriteDir))
+    labelsFiles.from(labelsFile.map { listOf(projectDir.file(it).asFile) }.orElse(source.map { dir ->
+        val folder = dir.asFile
+        listOfNotNull(folder.resolve("creatures.json"), folder.parentFile?.resolve("creatures.json"))
+    }))
 }
 
 androidComponents {

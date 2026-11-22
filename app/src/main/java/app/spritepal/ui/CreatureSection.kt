@@ -28,19 +28,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -50,8 +56,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,6 +71,7 @@ import kotlinx.coroutines.flow.drop
 class CreatureActions(
     val onQuery: (String) -> Unit,
     val onFilter: (PickerFilter) -> Unit,
+    val onGeneration: (Int?) -> Unit,
     val onSelect: (SpriteEntry) -> Unit,
     val onToggleFavourite: (String) -> Unit,
     val onShiny: (Boolean) -> Unit,
@@ -85,19 +92,22 @@ fun CreatureSection(
     recents: List<String>,
     query: String,
     filter: PickerFilter,
+    generation: Int?,
     gridState: LazyGridState,
     actions: CreatureActions,
 ) {
     val focus = LocalFocusManager.current
+    val preferGerman = LocalConfiguration.current.locales[0].language == "de"
     // Taken when the filter is switched (or the tab opened), not on every pick: picking from
     // the recent list must not reorder it under the finger.
     val recentList = remember(filter) { recentIds(recents, config.spriteId) }
-    val visible = remember(catalog, query, filter, favourites, recentList) {
-        filterSprites(catalog, query, filter, favourites, recentList)
+    val generations = remember(catalog) { spriteGenerations(catalog) }
+    val visible = remember(catalog, query, filter, favourites, recentList, generation) {
+        filterSprites(catalog, query, filter, favourites, recentList, generation)
     }
     // A new search or filter starts at the top of its results. Not on first composition: coming
     // back to this tab keeps the place in the list.
-    val searchKey by rememberUpdatedState(query to filter)
+    val searchKey by rememberUpdatedState(Triple(query, filter, generation))
     LaunchedEffect(gridState) {
         snapshotFlow { searchKey }.drop(1).collect { gridState.scrollToItem(0) }
     }
@@ -106,6 +116,7 @@ fun CreatureSection(
             CreatureBar(
                 entry = selected,
                 config = config,
+                preferGerman = preferGerman,
                 favourite = config.spriteId in favourites,
                 onToggleFavourite = { actions.onToggleFavourite(config.spriteId) },
                 onShiny = actions.onShiny,
@@ -119,6 +130,12 @@ fun CreatureSection(
                 favouriteCount = favourites.size,
                 onFilter = { focus.clearFocus(); actions.onFilter(it) },
             )
+            if (generations.isNotEmpty()) {
+                GenerationMenu(generations, generation) {
+                    focus.clearFocus()
+                    actions.onGeneration(it)
+                }
+            }
         }
         Box(Modifier.weight(1f)) {
             CreatureGrid(
@@ -127,13 +144,42 @@ fun CreatureSection(
                 config = config,
                 selected = selected,
                 favourites = favourites,
+                preferGerman = preferGerman,
                 query = query,
                 filter = filter,
+                generation = generation,
                 gridState = gridState,
                 actions = actions,
                 onPicked = { focus.clearFocus() },
             )
             TopFade()
+        }
+    }
+}
+
+@Composable
+private fun generationLabel(generation: Int?): String = when (generation) {
+    null -> stringResource(R.string.picker_all_generations)
+    else -> stringResource(R.string.picker_generation, generation)
+}
+
+@Composable
+private fun GenerationMenu(generations: List<Int>, generation: Int?, onSelect: (Int?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { open = true }) {
+            Text(generationLabel(generation), style = MaterialTheme.typography.labelMedium)
+            Spacer(Modifier.width(6.dp))
+            Text("▾", modifier = Modifier.semantics { contentDescription = "" })
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            (listOf(null) + generations).forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(generationLabel(option)) },
+                    onClick = { open = false; onSelect(option) },
+                    modifier = Modifier.semantics { selected = generation == option },
+                )
+            }
         }
     }
 }
@@ -145,8 +191,10 @@ private fun CreatureGrid(
     config: PetConfig,
     selected: SpriteEntry?,
     favourites: Set<String>,
+    preferGerman: Boolean,
     query: String,
     filter: PickerFilter,
+    generation: Int?,
     gridState: LazyGridState,
     actions: CreatureActions,
     onPicked: () -> Unit,
@@ -162,7 +210,7 @@ private fun CreatureGrid(
         verticalArrangement = Arrangement.spacedBy(Pal.Gap),
         modifier = Modifier.fillMaxSize(),
     ) {
-        val note = pickerNote(catalogLoad, visible.isEmpty(), searching = query.isNotBlank(), filter, hasFavourites = favourites.isNotEmpty())
+        val note = pickerNote(catalogLoad, visible.isEmpty(), query.isNotBlank(), filter, favourites.isNotEmpty(), generation)
         if (note != null) {
             item(key = "note", span = { GridItemSpan(maxLineSpan) }, contentType = "note") {
                 when (note) {
@@ -185,6 +233,11 @@ private fun CreatureGrid(
                         emptyIcon = PixelGlyph.Star,
                         action = stringResource(R.string.picker_show_all) to { actions.onFilter(PickerFilter.ALL) },
                     )
+                    PickerNoteKind.NO_GENERATION_MATCH -> PickerNote(
+                        stringResource(R.string.picker_no_generation),
+                        emptyIcon = PixelGlyph.Search,
+                        action = generationLabel(null) to { actions.onGeneration(null) },
+                    )
                     PickerNoteKind.FAVOURITE_HINT -> PickerNote(stringResource(R.string.picker_long_press_hint))
                 }
             }
@@ -196,6 +249,7 @@ private fun CreatureGrid(
             val plainPath = remember(entry) { entry.assetPath() }
             SpriteCell(
                 entry = entry,
+                preferGerman = preferGerman,
                 selected = isSelected,
                 favourite = entry.id in favourites,
                 // The selected one shows the chosen look; the rest the plain one.
@@ -212,6 +266,7 @@ private fun CreatureGrid(
 private fun CreatureBar(
     entry: SpriteEntry?,
     config: PetConfig,
+    preferGerman: Boolean,
     favourite: Boolean,
     onToggleFavourite: () -> Unit,
     onShiny: (Boolean) -> Unit,
@@ -219,9 +274,14 @@ private fun CreatureBar(
 ) {
     val shinyOk = entry?.hasShiny() == true
     val femaleOk = entry?.hasFemale() == true
+    val caption = creatureCaption(entry, config, preferGerman)
+    val identity = listOfNotNull(
+        caption.number?.let { stringResource(R.string.caption_number, it) },
+        caption.name ?: caption.form,
+    ).joinToString(stringResource(R.string.caption_separator))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            entry?.let { "#" + SpriteLabels.label(it) } ?: config.spriteId,
+            identity,
             style = MaterialTheme.typography.titleMedium.copy(fontFamily = Pal.Mono),
             color = Pal.Text,
             maxLines = 1,
@@ -252,8 +312,8 @@ private fun FavouriteButton(favourite: Boolean, onToggle: () -> Unit) {
 }
 
 /**
- * Number search plus a compact all / favourites / recent switch, on one line. The keyboard's
- * search key ([onSearch]) picks the creature with the typed number.
+ * Search plus a compact all / favourites / recent switch, on one line. The keyboard's
+ * search key ([onSearch]) accepts a single or unambiguous match.
  */
 @Composable
 private fun SearchRow(
@@ -283,11 +343,11 @@ private fun SearchRow(
                 }
                 BasicTextField(
                     value = query,
-                    onValueChange = { onQuery(it.take(12)) },
+                    onValueChange = onQuery,
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = Pal.Text, fontFamily = Pal.Mono),
                     cursorBrush = SolidColor(Pal.Accent),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Search),
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { onSearch(); focus.clearFocus() }),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -345,6 +405,7 @@ private fun SearchRow(
 @Composable
 private fun SpriteCell(
     entry: SpriteEntry,
+    preferGerman: Boolean,
     selected: Boolean,
     favourite: Boolean,
     thumbPath: String,
@@ -353,9 +414,9 @@ private fun SpriteCell(
 ) {
     val haptics = LocalHapticFeedback.current
     val shape = RoundedCornerShape(Pal.ControlRadius)
-    val primary = SpriteLabels.primary(entry)
+    val primary = SpriteLabels.primary(entry, preferGerman)
     val secondary = SpriteLabels.secondary(entry)
-    val label = SpriteLabels.label(entry)
+    val label = SpriteLabels.label(entry, preferGerman)
     Box(
         Modifier
             .fillMaxWidth()
@@ -380,18 +441,16 @@ private fun SpriteCell(
             SpriteThumb(thumbPath, null, Modifier.fillMaxWidth().aspectRatio(1f).padding(2.dp))
             Text(
                 primary,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Default, letterSpacing = 0.sp),
                 color = if (selected) Pal.Accent else Pal.Text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            // Forms are words ("incarnate", "blue striped"): proportional type fits more of
-            // them, and the line shrinks before it cuts off. Most cells have none; they keep
-            // the line's height (so rows line up) without paying for a text layout.
-            if (secondary != null) {
-                FitText(secondary, style = CellFormStyle, color = Pal.TextMuted, minSize = 7.sp)
-            } else {
-                Spacer(Modifier.height(with(LocalDensity.current) { CellFormStyle.lineHeight.toDp() }))
+            val detailHeight = with(LocalDensity.current) { CellFormStyle.lineHeight.toDp() }
+            Box(Modifier.height(detailHeight), contentAlignment = Alignment.Center) {
+                if (secondary != null) {
+                    FitText(secondary, style = CellFormStyle, color = Pal.TextMuted, minSize = 7.sp)
+                }
             }
         }
         if (favourite) {

@@ -139,6 +139,7 @@ private fun MainScreen(vm: MainViewModel, host: HostActions, scroll: SectionScro
                     config = config,
                     panel = panel,
                     creaturePath = selected?.assetPath(shiny = config.shiny, female = config.female),
+                    primaryType = selected?.types?.firstOrNull(),
                     actions = vm.actions,
                     availableActionIds = vm.availableActionIds,
                     notificationAccess = status?.notificationAccess == true,
@@ -190,11 +191,13 @@ private fun CreatureTab(vm: MainViewModel, config: PetConfig, selected: SpriteEn
         recents = recents,
         query = vm.query,
         filter = vm.filter,
+        generation = vm.generation,
         gridState = gridState,
         actions = remember(vm) {
             CreatureActions(
                 onQuery = { vm.query = it },
                 onFilter = { vm.filter = it },
+                onGeneration = { vm.generation = it },
                 onSelect = vm::select,
                 onToggleFavourite = { vm.toggleFavourite(it) },
                 onShiny = vm::setShiny,
