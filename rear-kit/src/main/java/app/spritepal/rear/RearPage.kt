@@ -35,6 +35,14 @@ interface RearPageInstance {
      */
     fun onGeometry(geometry: RearGeometry?) {}
 
+    /**
+     * Live facts about the phone ([RearSignals]: clock format, notifications, what is playing),
+     * already reduced to what the user chose to show. Called soon after creation (not
+     * necessarily before the first frame) and on every change; never while the panel is off.
+     * Media controls are actions: ask for [MediaActions] ids with [RearHost.requestAction].
+     */
+    fun onSignals(signals: RearSignals) {}
+
     /** The rear display was dimmed for lack of touches, or is bright again. */
     fun onDimmed(dimmed: Boolean) {}
 

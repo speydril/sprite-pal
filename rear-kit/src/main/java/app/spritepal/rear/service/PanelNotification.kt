@@ -72,7 +72,7 @@ internal class PanelNotification(private val service: Service) {
         }
     }
 
-    private companion object {
+    internal companion object {
         const val CHANNEL = "panel"
         const val NOTIFICATION_ID = 17
     }

@@ -39,6 +39,8 @@ data class PanelConfig(
      * A gesture that is absent was never chosen and gets its [ShellGesture.defaultActionId].
      */
     val gestures: Map<ShellGesture, String> = emptyMap(),
+    /** What the panel shows besides the page's own content (clock, notifications, music). */
+    val info: PanelInfo = PanelInfo(),
 ) {
     /**
      * The action id [gesture] runs, or null for none: the user's choice (even one that is not
@@ -61,6 +63,7 @@ data class PanelConfig(
         .put(KEY_DIM, dimAfterMinutes)
         .put(KEY_STAY_ON, stayOnWhenLocked)
         .put(KEY_GESTURES, JSONObject().apply { gestures.forEach { (g, id) -> put(g.key, id) } })
+        .put(KEY_INFO, info.toJsonObject())
 
     companion object {
         const val MAX_DIM_MINUTES = 120
@@ -69,9 +72,10 @@ data class PanelConfig(
         internal const val KEY_DIM = "dimAfterMinutes"
         internal const val KEY_STAY_ON = "stayOnWhenLocked"
         internal const val KEY_GESTURES = "gestures"
+        internal const val KEY_INFO = "info"
 
         /** The keys this class owns at the top level of a [RearConfig] document. */
-        internal val KEYS = setOf(KEY_PAGE, KEY_DIM, KEY_STAY_ON, KEY_GESTURES)
+        internal val KEYS = setOf(KEY_PAGE, KEY_DIM, KEY_STAY_ON, KEY_GESTURES, KEY_INFO)
 
         fun fromJson(json: String?): PanelConfig {
             if (json.isNullOrBlank()) return PanelConfig()
@@ -100,6 +104,40 @@ data class PanelConfig(
                 dimAfterMinutes = o.optInt(KEY_DIM, d.dimAfterMinutes).coerceIn(0, MAX_DIM_MINUTES),
                 stayOnWhenLocked = o.optBoolean(KEY_STAY_ON, d.stayOnWhenLocked),
                 gestures = gestures,
+                info = PanelInfo.fromJsonObject(o.optJSONObject(KEY_INFO)),
+            )
+        }
+    }
+}
+
+/**
+ * Which live facts ([RearSignals]) the panel shows, whatever the page. Each is on unless the user
+ * turned it off. Notifications and music also need notification access
+ * ([SetupStatus.notificationAccess]); without it they simply show nothing. What is off is not
+ * gathered at all.
+ */
+data class PanelInfo(
+    val clock: Boolean = true,
+    val notifications: Boolean = true,
+    val music: Boolean = true,
+) {
+    internal fun toJsonObject(): JSONObject = JSONObject()
+        .put(KEY_CLOCK, clock)
+        .put(KEY_NOTIFICATIONS, notifications)
+        .put(KEY_MUSIC, music)
+
+    internal companion object {
+        private const val KEY_CLOCK = "clock"
+        private const val KEY_NOTIFICATIONS = "notifications"
+        private const val KEY_MUSIC = "music"
+
+        fun fromJsonObject(o: JSONObject?): PanelInfo {
+            val d = PanelInfo()
+            if (o == null) return d
+            return PanelInfo(
+                clock = o.optBoolean(KEY_CLOCK, d.clock),
+                notifications = o.optBoolean(KEY_NOTIFICATIONS, d.notifications),
+                music = o.optBoolean(KEY_MUSIC, d.music),
             )
         }
     }

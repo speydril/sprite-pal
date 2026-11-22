@@ -29,6 +29,12 @@ internal class PetSimImpl(seed: Long) : PetSim {
     private var idleSec = 0f
     /** After being woken by an event, night and boredom cannot put it to sleep for this long. */
     private var graceSec = 0f
+    /** When the last alert got a reaction; alerts within the cooldown get none. */
+    private var lastAlertAt = Float.NEGATIVE_INFINITY
+    /** The surroundings of the last step, for events that depend on them (night, face down). */
+    private var lastEnv = Env()
+    /** Seconds until the next hummed note while music plays. */
+    private var noteIn = PetTuning.MUSIC_NOTE_MIN_SEC / 2f
 
     override fun reset(area: PlayArea, front: SpriteInfo, back: SpriteInfo?) {
         val old = pet
@@ -47,6 +53,10 @@ internal class PetSimImpl(seed: Long) : PetSim {
 
     override fun handle(event: PetEvent) {
         val p = pet ?: return
+        if (event is PetEvent.Alert) {
+            alert(p, event.x)
+            return
+        }
         idleSec = 0f
         val asleep = act is SleepAct
         when (event) {
@@ -88,7 +98,29 @@ internal class PetSimImpl(seed: Long) : PetSim {
                 if (asleep) graceSec = PetTuning.WAKE_GRACE_SEC
                 if (asleep || act.reactive) begin(HopAct.excited())
             }
+            is PetEvent.Alert -> Unit // handled above
         }
+    }
+
+    /** See [PetEvent.Alert]. Not user activity: the idle clock keeps running. */
+    private fun alert(p: Pet, x: Float) {
+        if (now - lastAlertAt < PetTuning.ALERT_COOLDOWN_SEC) return
+        val current = act
+        when {
+            current is SleepAct && (lastEnv.faceDown || isNight(lastEnv.hour)) -> current.stir()
+            current is SleepAct -> {
+                graceSec = PetTuning.ALERT_WAKE_GRACE_SEC
+                p.face(x - p.x)
+                begin(HopAct.alert())
+            }
+            current.reactive -> {
+                p.face(x - p.x)
+                begin(HopAct.alert())
+            }
+            // Busy (held, flying, dizzy...): it has other things on its mind.
+            else -> return
+        }
+        lastAlertAt = now
     }
 
     override fun step(dtSec: Float, env: Env): PetFrame {
@@ -120,12 +152,34 @@ internal class PetSimImpl(seed: Long) : PetSim {
 
     private fun tick(p: Pet, dt: Float, env: Env) {
         now += dt
+        lastEnv = env
         applyRules(p, dt, env)
         p.neutralPose()
         val current = act
         shownActivity = current.activity
         if (current.tick(p, env, dt)) begin(current.next(p) ?: scheduler.next(p, current))
+        else if (env.music) groove(p, current, dt)
         p.keepInside()
+    }
+
+    /**
+     * Music playing: while standing about (not walking, sleeping or reacting) it sways a pixel
+     * either way and hums a note now and then. Still a calm activity, so the host's frame
+     * pacing stays at its resting rate.
+     */
+    private fun groove(p: Pet, current: Act, dt: Float) {
+        if (!current.calm || current is WalkAct || current is SleepAct) return
+        val phase = (now / PetTuning.MUSIC_SWAY_SEC) % 1f
+        p.lean = when ((phase * 4f).toInt()) {
+            1 -> 1
+            3 -> -1
+            else -> 0
+        }
+        noteIn -= dt
+        if (noteIn <= 0f) {
+            noteIn = p.rng.range(PetTuning.MUSIC_NOTE_MIN_SEC, PetTuning.MUSIC_NOTE_MAX_SEC)
+            p.emitAtHead(FxKind.NOTE, -p.facing * p.boxW * 0.3f)
+        }
     }
 
     /** Sleep, tilt and burn-in care: the reasons a calm activity gets replaced. */

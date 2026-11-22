@@ -153,4 +153,14 @@ class ConfigStoreTest {
         assertEquals(30, sent.panel.dimAfterMinutes)
         assertEquals("0007", PetConfig.fromJson(sent.pageConfig(PetPage.ID)).spriteId)
     }
+
+    @Test fun `the back screen's info switches are saved and reach the rear document`() {
+        val kv = MemoryStore()
+        val store = ConfigStore(kv)
+        assertEquals(app.spritepal.rear.PanelInfo(), store.panel.value.info)
+        store.updatePanel { it.copy(info = app.spritepal.rear.PanelInfo(clock = false, music = false)) }
+        val reopened = ConfigStore(kv)
+        assertEquals(app.spritepal.rear.PanelInfo(clock = false, notifications = true, music = false), reopened.panel.value.info)
+        assertEquals(reopened.panel.value.info, reopened.rearConfig().panel.info)
+    }
 }

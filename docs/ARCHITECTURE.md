@@ -11,7 +11,7 @@
 | Module | Package | What it is |
 |---|---|---|
 | `:pet` | `app.spritepal.pet` | Pure Kotlin. Behaviour, gestures, sprite warp. |
-| `:stage` | `app.spritepal.stage` | Pure Kotlin. Draws the scene into a pixel array; biomes. |
+| `:stage` | `app.spritepal.stage` | Pure Kotlin. Draws the scene into a pixel array; biomes; the HUD (pixel font, clock, bubble, tray, now-playing strip) and its layout. |
 | `:rear-kit` | `app.spritepal.rear` | Android library. Everything about living on the rear display. Knows nothing about what is shown there. |
 | `:feature-pet` | `app.spritepal.feature.pet` | Android library. The creature as a rear page: `PetPage`, `PetView`, sprites, `PetConfig`, and the Gradle task that packs sprite images into its assets. |
 | `:app` | `app.spritepal` | The composition root (`SpritePalApplication`) and the front-screen settings UI. |
@@ -25,13 +25,16 @@ override them by name.
 
 Inside `:rear-kit`:
 
-- root package: the public API (`RearPage`, `RearAction`, `RearRegistry`, `RearKit`, `PanelConfig`,
-  `RearConfig`, `RearController`, `RearGeometry`, `SetupStatus`) and `RearActivity`, whose class
-  name the shell starts and which therefore never moves;
+- root package: the public API (`RearPage`, `RearAction`, `RearRegistry`, `RearKit`, `PanelConfig`
+  with `PanelInfo`, `RearConfig`, `RearController`, `RearGeometry`, `SetupStatus`, `RearSignals` and
+  its parts, `MediaActions`) and `RearActivity`, whose class name the shell starts and which
+  therefore never moves;
 - `host/`: runs in the `:rear` process beside `RearActivity` (window flags, dimming, the shell
   gesture layer and its recogniser);
 - `service/`: runs in the main process (`PanelService` and the watchdog, lock relight and action
   runner it hosts; saved state, log, diagnostics, tile, boot receiver);
+- `signals/`: runs in the main process: the notification listener, the media session watcher,
+  `SignalHub` that gathers and sends signals, the media control actions (see [Signals](#signals));
 - `shell/`: Shizuku (`ShizukuBridge` in the main process, `RearUserService` in the shell process,
   `IRearService.aidl` between them, `ShellParsers` for command output).
 
@@ -47,9 +50,13 @@ Inside `:rear-kit`:
 shell process is not an Android app process: no `Application`, only the class Shizuku loads.
 
 The `:rear` process never talks to Shizuku. It asks the main process with `startService` intents
-to `PanelService`: `ACTION_CHECK` (I was moved to the main display, act now) and
-`ACTION_RUN_ACTION` (run the action with this id). The main process talks to `:rear` with
-package-scoped broadcasts: `RearActivity.ACTION_CONFIG` (new settings) and `ACTION_STOP`.
+to `PanelService`: `ACTION_CHECK` (I was moved to the main display, act now),
+`ACTION_RUN_ACTION` (run the action with this id) and `ACTION_REQUEST_SIGNALS` (send me the
+current signals). The main process talks to `:rear` with package-scoped broadcasts:
+`RearActivity.ACTION_CONFIG` (new settings), `ACTION_SIGNALS` (new signals) and `ACTION_STOP`.
+
+The main process also hosts `SignalListenerService`, bound by the system (not by us) whenever
+the user has granted notification access.
 
 ## The settings document
 
@@ -59,6 +66,7 @@ in the config broadcast, and saved by the kit (`PanelState`) for relaunches, the
 ```json
 {"page": "", "dimAfterMinutes": 5, "stayOnWhenLocked": true,
  "gestures": {"swipeRight": "wake", "swipeLeft": ""},
+ "info": {"clock": true, "notifications": true, "music": true},
  "pages": {"pet": {"spriteId": "0025", "shiny": false, "female": false, "worldScale": 3, "background": "auto"}}}
 ```
 
@@ -132,6 +140,95 @@ left alone), then `am kill`. The lend's progress is logged under `SpritePal/Cont
 
 **Stop.** `RearController.stop` saves "off", broadcasts `ACTION_STOP` (the activity finishes),
 stops the service, and removes any leftover task from the shell side.
+
+## Signals
+
+Live facts about the phone that any page may show, gathered by the kit (which still knows
+nothing about what a page does with them):
+
+```kotlin
+data class RearSignals(val clock: RearClock?, val notifications: List<RearNotification>, val media: RearMedia?)
+data class RearClock(val use24Hour: Boolean)
+data class RearNotification(val key: String, val packageName: String, val appLabel: String, val title: String,
+                            val postTime: Long, val alertTime: Long, val color: Int, val icon: RearIcon?)
+class RearIcon(val size: Int, alpha: ByteArray)   // 24 x 24 alpha mask, alphaAt(x, y)
+data class RearMedia(val packageName: String, val appLabel: String, val title: String, val artist: String,
+                     val playing: Boolean, val canPlayPause: Boolean, val canNext: Boolean, val canPrevious: Boolean)
+// RearPageInstance:
+fun onSignals(signals: RearSignals) {}                    // default: ignore
+// Media controls are actions: host.requestAction(MediaActions.PLAY_PAUSE / NEXT / PREVIOUS)
+```
+
+**Where they come from (main process, `signals/`).** `SignalListenerService` is a
+`NotificationListenerService`; it only pokes `SignalHub`. The hub, on its own thread, reads the
+active notifications, keeps those `NotificationFilter` lets through (not ongoing, foreground
+service, group summary, below default importance, media, `VISIBILITY_SECRET`, from a suspended
+app, or the kit's own status notification) and turns each into a `RearNotification`. **Privacy
+is enforced here:** the text, big text and messages are never read; only the app, the title
+(for chats, the sender) and the times leave. `AlertTracker` keeps `alertTime` (a re-post that
+alerts again bumps it, an "only alert once" refresh does not). The small icon is drawn once at
+24 x 24 and only its alpha is kept (`IconMasks`, cached per resource icon). `MediaWatcher` uses
+`MediaSessionManager.getActiveSessions(listener component)` (the same grant permits it),
+watches every active session and reports the playing one, else the most recent. The clock part
+is the phone's 24-hour setting, re-sent when it changes.
+
+**How they travel.** As the settings do: one compact JSON snapshot (`RearSignals.toJson`, a few
+kB with icons) in a package-scoped broadcast (`RearActivity.ACTION_SIGNALS`), sent only when it
+differs from the last one; a page that was just created gets the last one this process received
+at once and asks for the current one (`PanelService.requestSignals`). Bursts are coalesced
+(200 ms for notifications, 60 ms for media).
+
+**When they flow.** Only while the panel is on: `PanelService` switches the hub on in `onCreate`
+and off in `onDestroy`. Off, the hub drops its state, stops watching media and the clock
+setting, and returns at once from listener callbacks (the system keeps delivering those as long
+as access is granted; `requestUnbind` would stop that too, but a failed `requestRebind` would
+silently kill the feature until a reboot, so it is not used). What the user switched off in
+`PanelInfo` (Settings: Clock / Notifications / Music, all on by default) is not gathered at all
+and arrives as absent.
+
+**Media controls.** `media.playpause`, `media.next`, `media.previous` are built-in `RearAction`s
+with `needsShell = false` (they run without Shizuku, and the service does not re-check the
+display after them) and `offeredForGestures = false` (not in the swipe settings). They call the
+`MediaController` of the session the signals last reported.
+
+**Setup.** `SetupStatus.notificationAccess`; `RearController.openNotificationAccessSettings`
+opens this app's switch (`ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS`) or the list.
+Notifications and music simply show nothing without it.
+
+**In the creature's page.** `PetView` hands signals to `HudPresenter` (`:feature-pet`, pure):
+it decides the clock text, which notification is in the bubble (one that alerted after the
+page first heard of it, for 5 s; a burst gives one bubble, the newest), the tray (newest first,
+five and "+N"), whether the strip shows (playing, or paused less than 90 s), the marquee and
+button feedback, and returns a `Hud` value. The stage lays it out (`HudLayout`: sizes in screen
+pixels converted to world pixels, the lens column, the Back band, the bottom strip and 48 dp
+touch targets that reach above it) and draws it into the world before the sleep dimming. Text
+the hand-made `PixelFont` covers is drawn in it; anything else (any script, emoji) by
+`AndroidHudArt` without anti-aliasing at world size. A `Hud` equal to the last one drawn makes
+`Stage.wouldChange` false, so an idle scene with a clock draws once a minute.
+
+To try signals from a computer (debug builds):
+
+```bash
+adb shell cmd notification allow_listener app.spritepal/app.spritepal.rear.signals.SignalListenerService
+adb shell am broadcast -n app.spritepal/.debug.DebugRearReceiver -a app.spritepal.debug.REAR --es cmd notify --es who anna   # masha, li, party, ben, all
+adb shell am broadcast -n app.spritepal/.debug.DebugRearReceiver -a app.spritepal.debug.REAR --es cmd cancel
+adb shell am broadcast -n app.spritepal/.debug.DebugRearReceiver -a app.spritepal.debug.REAR --es cmd media-start   # media-toggle, media-stop
+adb logcat -s SpritePal/Signals SpritePal/Debug   # "sent ..." per snapshot; "session: next" per control
+```
+
+## Recipe: add a signal
+
+Say, the battery level.
+
+1. Add the field to `RearSignals` (with a default, so older snapshots still read) and to its
+   `toJson`/`fromJson`; extend `RearSignalsTest`. Never put anything there a stranger behind the
+   phone should not see.
+2. Gather it in `SignalHub` (a receiver or callback registered in `reconcile()` only while it is
+   wanted, unregistered otherwise; call `send()` on change), and add it in `SignalComposer`.
+3. If the user should be able to hide it, add a switch to `PanelInfo` (default on, tolerant
+   read), honour it in `SignalComposer`, and add the row to `InfoSwitches` in the app's Settings.
+4. Show it: in the creature's page, `HudPresenter` turns it into a `Hud` part and the stage
+   draws it (`Hud`, `HudLayout`, `HudPainter`); any other page reads it in `onSignals`.
 
 ## Recipe: add a rear action
 

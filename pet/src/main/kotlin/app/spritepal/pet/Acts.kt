@@ -204,11 +204,26 @@ internal class SleepAct : Act(Activity.SLEEPING) {
     private var shuffleFrom = 0f
     private var shuffleTo = 0f
     private var shuffleT = -1f
+    /** Time into a stir, or negative when not stirring. */
+    private var stirT = -1f
+
+    /** Something disturbed it without waking it: it turns over in its sleep. */
+    fun stir() {
+        if (stirT < 0f) stirT = 0f
+    }
 
     override fun update(p: Pet, env: Env, dt: Float): Boolean {
         p.y = p.floor
         p.scaleY = PetTuning.SLEEP_SCALE_Y
         p.breathe(dt, PetTuning.SLEEP_BREATH_SEC)
+        if (stirT >= 0f) {
+            val before = stirT
+            stirT += dt
+            val half = PetTuning.STIR_SEC / 2f
+            // Turns over halfway through, squashed a little more for the moment.
+            if (before < half && stirT >= half) p.facingRight = !p.facingRight
+            if (stirT < PetTuning.STIR_SEC) p.scaleY = PetTuning.STIR_SCALE_Y else stirT = -1f
+        }
         if (elapsed >= nextZzz) {
             nextZzz += PetTuning.ZZZ_EVERY_SEC
             p.emitAtHead(FxKind.ZZZ, p.facing * p.boxW * 0.3f, 2f)
@@ -286,6 +301,12 @@ internal class HopAct(
 
         /** One small hop, looking the way it was called from (the caller turns it first). */
         fun notice() = HopAct(Activity.LOOKING, 1, PetTuning.NOTICE_HOP_SEC, PetTuning.NOTICE_HOP_HEIGHT_PX, true)
+
+        /** Perks up at something new (the caller turns it first): one hop and an exclamation mark. */
+        fun alert() = HopAct(Activity.LOOKING, 1, PetTuning.ALERT_HOP_SEC, PetTuning.ALERT_HOP_HEIGHT_PX, true) { p, _ ->
+            // On the far side of the head: it faces the bubble, which sits on its near side.
+            p.emitAtHead(FxKind.EXCLAIM, -p.facing * p.boxW * 0.22f, -3f)
+        }
 
         fun excited() = HopAct(
             Activity.EXCITED, PetTuning.EXCITED_HOPS, PetTuning.EXCITED_HOP_SEC, PetTuning.EXCITED_HOP_HEIGHT_PX, false,

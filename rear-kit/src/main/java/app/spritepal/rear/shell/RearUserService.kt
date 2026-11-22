@@ -60,6 +60,14 @@ class RearUserService(context: Context) : IRearService.Stub() {
             // without naming a display; on HyperOS that start lands on the rear by itself, and
             // anywhere else the task is moved over.
             via = "fallback(${state.what.name.lowercase()} after direct start)"
+            if (state.what == Panel.COVERED && keyguardShowing()) {
+                // Alive under Xiaomi's rear launcher on a locked phone. Nothing raises it now:
+                // HyperOS refuses every start of ours aimed at the rear while locked, so
+                // clearing the task (as below) only loses the panel until the unlock. Seen on
+                // the phone: lock with Xiaomi's rear app active, panel removed, both restarts
+                // denied. Leave it where it is; the tick after the unlock raises it.
+                return note("place: waiting, task ${state.task?.taskId} is covered while the phone is locked")
+            }
             if (state.what == Panel.HUSK || state.what == Panel.COVERED) removeOwnTasks()
             run("am", "start", "-n", component, "--es", RearActivity.EXTRA_CONFIG, config)
             val started = waitForTask(displayId, anyDisplay = true)
@@ -246,6 +254,8 @@ class RearUserService(context: Context) : IRearService.Stub() {
         }
         return last
     }
+
+    private fun keyguardShowing(): Boolean = run("dumpsys", "window").contains("isKeyguardShowing=true")
 
     private fun removeOwnTasks(): List<Int> {
         val tasks = ShellParsers.findTasks(run("am", "stack", "list"), pkg, cls)

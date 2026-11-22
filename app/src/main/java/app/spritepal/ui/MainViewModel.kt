@@ -11,6 +11,7 @@ import app.spritepal.feature.pet.PetConfig
 import app.spritepal.feature.pet.sprites.SpriteCatalog
 import app.spritepal.feature.pet.sprites.SpriteEntry
 import app.spritepal.rear.PanelConfig
+import app.spritepal.rear.PanelInfo
 import app.spritepal.rear.RearAction
 import app.spritepal.rear.RearController
 import app.spritepal.rear.RearKit
@@ -43,7 +44,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Every registered action, built-in ones first. */
     val actions: List<RearAction> = RearKit.registry.actions
     /** The ids of those that can work on this phone: what a gesture is offered. */
-    val availableActionIds: List<String> = actions.filter { runCatching { it.isAvailable(app) }.getOrDefault(false) }.map { it.id }
+    val availableActionIds: List<String> = actions
+        .filter { it.offeredForGestures && runCatching { it.isAvailable(app) }.getOrDefault(false) }
+        .map { it.id }
     val favourites: StateFlow<Set<String>> = store.favourites
     val running: StateFlow<Boolean> = RearController.running
 
@@ -110,6 +113,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setDimAfter(minutes: Int) = updatePanel { it.copy(dimAfterMinutes = minutes) }
     fun setStayOnWhenLocked(on: Boolean) = updatePanel { it.copy(stayOnWhenLocked = on) }
     fun setGesture(gesture: ShellGesture, actionId: String?) = updatePanel { it.withGesture(gesture, actionId) }
+    fun setInfo(info: PanelInfo) = updatePanel { it.copy(info = info) }
     fun toggleFavourite(id: String) = store.toggleFavourite(id)
 
     private fun updatePet(transform: (PetConfig) -> PetConfig) {

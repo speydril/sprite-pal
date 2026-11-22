@@ -68,7 +68,7 @@ data class PetFrame(
     val activity: Activity,
 )
 
-enum class FxKind { HEART, ZZZ, STAR, SPARK, DUST, ANGER, NOTE }
+enum class FxKind { HEART, ZZZ, STAR, SPARK, DUST, ANGER, NOTE, EXCLAIM }
 
 /** A particle the simulation asks the renderer to spawn at a world position. */
 data class FxSpawn(val kind: FxKind, val x: Float, val y: Float)
@@ -81,6 +81,8 @@ data class Env(
     val hour: Int = 12,
     /** Phone lying with the rear screen facing down. */
     val faceDown: Boolean = false,
+    /** Music is playing on the phone: a calm, awake pet sways to it and hums a note now and then. */
+    val music: Boolean = false,
 )
 
 /** Things done to the pet. Coordinates are world pixels. */
@@ -104,6 +106,14 @@ sealed interface PetEvent {
      * something off): the pet looks that way with a small hop.
      */
     data class Notice(val x: Float) : PetEvent
+    /**
+     * Something new turned up at world x [x] (a notification bubble). An awake pet perks up:
+     * turns that way, hops once, an exclamation mark. A pet asleep for the night (or lying face
+     * down) only stirs; one napping by day wakes for a moment. Calm by design: alerts closer
+     * together than [PetTuning.ALERT_COOLDOWN_SEC] are ignored, and none of this counts as the
+     * user being there (it does not keep the pet from dozing off).
+     */
+    data class Alert(val x: Float) : PetEvent
 }
 
 /** The pet's behaviour. Deterministic for a given seed and sequence of calls. */

@@ -20,13 +20,14 @@ internal object ActionDispatch {
 
     /**
      * [action] is what the registry has under the requested id (null: nothing); [available] what
-     * its [RearAction.isAvailable] says.
+     * its [RearAction.isAvailable] says. [shellReady] matters only for actions that
+     * [RearAction.needsShell].
      */
     fun decide(action: RearAction?, available: Boolean, panelOn: Boolean, shellReady: Boolean): Decision = when {
         action == null -> Decision.Skip("unknown action")
         !available -> Decision.Skip("skipped, not available on this device")
         !panelOn -> Decision.Skip("skipped, the panel is off")
-        !shellReady -> Decision.Skip("skipped, Shizuku is not ready")
+        !shellReady && action.needsShell -> Decision.Skip("skipped, Shizuku is not ready")
         else -> Decision.Run(action)
     }
 }

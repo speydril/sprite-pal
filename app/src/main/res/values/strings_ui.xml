@@ -46,6 +46,12 @@
     <string name="setup_notifications_title">Notifications</string>
     <string name="setup_notifications_body">Shows a small notice while the pet is on, with a quick Stop button.</string>
 
+    <string name="setup_access_title">Notification access (optional)</string>
+    <string name="setup_access_body">Lets the creature show who just messaged you (app and sender only, never the message) and what music is playing, with play and skip buttons. It works fine without.</string>
+    <string name="setup_access_detail">Turn on Sprite Pal in the list. If the switch is greyed out: App info, then the ⋮ menu, Allow restricted settings.</string>
+    <string name="setup_access_done">Granted. Choose what shows in Settings.</string>
+    <string name="setup_access_open">Open notification access</string>
+
     <string name="setup_battery_title">Battery and autostart</string>
     <string name="setup_battery_body">Keeps the pet running in the background and lets it come back after a restart or update.</string>
     <string name="setup_battery_todo">In the app settings, turn on Autostart and set battery use to No restrictions.</string>
@@ -111,6 +117,15 @@
     <string name="bg_mountain">Mountain</string>
     <string name="bg_clouds">Clouds</string>
     <string name="bg_blossom">Blossom</string>
+    <string name="settings_info">On the back screen</string>
+    <string name="settings_info_body">Shown in the creature\'s world, around it.</string>
+    <string name="settings_info_clock">Clock</string>
+    <string name="settings_info_clock_body">Time and date in the sky.</string>
+    <string name="settings_info_notifications">Notifications</string>
+    <string name="settings_info_notifications_body">A bubble for new ones: which app and who, never the message. The creature looks up.</string>
+    <string name="settings_info_music">Music</string>
+    <string name="settings_info_music_body">What is playing, with buttons to pause and skip.</string>
+    <string name="settings_info_needs_access">Notifications and music need notification access.</string>
     <string name="settings_locked">Stay on when the phone is locked</string>
     <string name="settings_locked_body">Locking turns both screens off. With this on, the back screen is lit again a moment later.</string>
     <string name="settings_dim">Dim the back screen after</string>

@@ -24,6 +24,7 @@ internal object Diagnostics {
             appendLine("pages: ${RearKit.registry.pages.map { it.id }}  actions: ${RearKit.registry.actions.map { it.id }}")
             appendLine("config: ${PanelState.savedConfig(context).toJson()}")
             appendLine("setup: ${runCatching { RearController.status(context) }.getOrElse { "error $it" }}")
+            appendLine(app.spritepal.rear.signals.SignalHub.describe())
             appendLine("displays (app view):")
             val dm = context.getSystemService(DisplayManager::class.java)
             dm.displays.forEach { d ->

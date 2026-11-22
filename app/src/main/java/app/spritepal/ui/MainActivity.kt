@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
                 requestNotifications = { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) },
                 openBatterySettings = ::openBatterySettings,
                 moveXiaomiApp = vm::moveXiaomiApp,
+                openNotificationAccess = { RearController.openNotificationAccessSettings(this) },
             ),
             copyText = ::copyToClipboard,
         )

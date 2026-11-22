@@ -11,7 +11,7 @@ import app.spritepal.rear.shell.IRearService
  *
  * Actions run in the MAIN process, where the Shizuku binder lives, on a background coroutine.
  * The rear activity asks for them across the process boundary; [run] is only called while the
- * panel is on and Shizuku is ready.
+ * panel is on and, for actions that [needsShell], Shizuku is ready.
  */
 interface RearAction {
     /** Stable id, stored in the user's gesture settings. Never change it. */
@@ -27,6 +27,19 @@ interface RearAction {
      * thread, often: keep it cheap (a PackageManager lookup is fine).
      */
     fun isAvailable(context: Context): Boolean = true
+
+    /**
+     * Whether [run] calls [RearActionScope.shell]. Only such actions wait for Shizuku, and only
+     * they make the service look at the rear display again right after running (something may
+     * have come up there). Media controls, say, need neither.
+     */
+    val needsShell: Boolean get() = true
+
+    /**
+     * Whether the gesture settings offer this action for a swipe. Actions meant for a page's own
+     * buttons (media controls) say false; they still run when requested.
+     */
+    val offeredForGestures: Boolean get() = true
 
     /** Does the work; the returned line goes into the diagnostics log. */
     suspend fun run(scope: RearActionScope): String

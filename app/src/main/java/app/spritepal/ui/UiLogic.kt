@@ -175,7 +175,14 @@ fun shizukuStep(s: SetupStatus): ShizukuStep = when {
  * it cannot stay without (Xiaomi's own rear screen takes over on lock; HyperOS closes it in the
  * background), then the nice-to-have.
  */
-enum class SetupItem { BACK_SCREEN, SHIZUKU, XIAOMI_APP, BATTERY, NOTIFICATIONS }
+enum class SetupItem {
+    BACK_SCREEN, SHIZUKU, XIAOMI_APP, BATTERY, NOTIFICATIONS,
+    /** Optional: only notifications and music on the back screen need it. */
+    NOTIFICATION_ACCESS;
+
+    /** The pet works without it: it never holds setup back from "complete". */
+    val optional: Boolean get() = this == NOTIFICATION_ACCESS
+}
 
 fun isDone(item: SetupItem, s: SetupStatus): Boolean = when (item) {
     SetupItem.BACK_SCREEN -> s.rearDisplayPresent
@@ -183,6 +190,7 @@ fun isDone(item: SetupItem, s: SetupStatus): Boolean = when (item) {
     SetupItem.NOTIFICATIONS -> s.notificationsAllowed
     SetupItem.BATTERY -> s.batteryUnrestricted
     SetupItem.XIAOMI_APP -> s.xiaomiRearApp != XiaomiRearAppState.ACTIVE
+    SetupItem.NOTIFICATION_ACCESS -> s.notificationAccess
 }
 
 /**
@@ -198,7 +206,8 @@ fun setupRows(s: SetupStatus): List<SetupItem> = SetupItem.entries.filter {
     }
 }
 
-fun outstandingSetup(s: SetupStatus): List<SetupItem> = setupRows(s).filterNot { isDone(it, s) }
+/** Required rows not done yet; optional ones never count. */
+fun outstandingSetup(s: SetupStatus): List<SetupItem> = setupRows(s).filterNot { it.optional || isDone(it, s) }
 
 fun setupComplete(s: SetupStatus): Boolean = outstandingSetup(s).isEmpty()
 

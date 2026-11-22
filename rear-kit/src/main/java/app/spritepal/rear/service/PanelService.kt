@@ -10,6 +10,8 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import app.spritepal.rear.RearController
+import app.spritepal.rear.RearKit
+import app.spritepal.rear.signals.SignalHub
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -62,6 +64,7 @@ internal class PanelService : Service() {
         lockRelight = LockRelight(this, watchdog, scope)
         actions = ActionRunner(this, watchdog)
         lockRelight.noteRearPower()
+        SignalHub.setActive(this, true)
         displays.registerDisplayListener(displayListener, Handler(Looper.getMainLooper()))
         registerReceiver(
             screenReceiver,
@@ -89,9 +92,16 @@ internal class PanelService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        // A page asking for the current signals: no reason to look at the display for that.
+        if (intent?.action == ACTION_REQUEST_SIGNALS) {
+            SignalHub.resend(this)
+            if (loop?.isActive == true) return START_STICKY
+        }
         val actionId = intent?.takeIf { it.action == ACTION_RUN_ACTION }?.getStringExtra(EXTRA_ACTION_ID)
         if (actionId != null) scope.launch {
             actions.run(actionId)
+            // Only an action that used the shell can have brought something up on the panel.
+            if (RearKit.registry.action(actionId)?.needsShell == false) return@launch
             // Look sooner than the next regular tick: whatever the action brought up may be
             // opened and closed again within seconds, and a guest the watchdog never saw in
             // front is never cleaned up after (seen on the phone: three quick camera opens,
@@ -108,7 +118,7 @@ internal class PanelService : Service() {
                     delay(WatchdogPolicy.TICK_MS)
                 }
             }
-        } else if (actionId == null) {
+        } else if (actionId == null && intent?.action != ACTION_REQUEST_SIGNALS) {
             scope.launch { watchdog.tick() }
         }
         return START_STICKY
@@ -116,6 +126,7 @@ internal class PanelService : Service() {
 
     override fun onDestroy() {
         running = false
+        SignalHub.setActive(this, false)
         watchdog.close()
         notification.close()
         runCatching { unregisterReceiver(screenReceiver) }
@@ -129,6 +140,7 @@ internal class PanelService : Service() {
         const val ACTION_CHECK = "app.spritepal.action.PANEL_CHECK"
         const val ACTION_STOP = "app.spritepal.action.PANEL_STOP"
         const val ACTION_RUN_ACTION = "app.spritepal.action.PANEL_RUN_ACTION"
+        const val ACTION_REQUEST_SIGNALS = "app.spritepal.action.PANEL_REQUEST_SIGNALS"
         private const val EXTRA_WAKE = "wake"
         private const val EXTRA_ACTION_ID = "action"
         private const val AFTER_ACTION_CHECKS = 4
@@ -155,6 +167,14 @@ internal class PanelService : Service() {
          */
         fun requestCheck(context: Context) {
             context.startService(Intent(context, PanelService::class.java).setAction(ACTION_CHECK))
+        }
+
+        /**
+         * From the `:rear` process: send the current signals again (a page was just created).
+         * Harmless if the panel is off (the service stops itself and nothing is sent).
+         */
+        fun requestSignals(context: Context) {
+            context.startService(Intent(context, PanelService::class.java).setAction(ACTION_REQUEST_SIGNALS))
         }
 
         /** From the `:rear` process: run the action [actionId] in the main process. */

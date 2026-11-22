@@ -34,7 +34,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import app.spritepal.R
 import app.spritepal.feature.pet.PetConfig
 import app.spritepal.feature.pet.view.PetView
+import app.spritepal.rear.RearClock
 import app.spritepal.rear.RearGeometry
+import app.spritepal.rear.RearSignals
+import android.text.format.DateFormat
+import androidx.compose.ui.platform.LocalContext
 
 /**
  * The live preview, shaped like the rear panel. The [PetView] is laid out at the rear panel's
@@ -42,7 +46,10 @@ import app.spritepal.rear.RearGeometry
  * the same as on the back, whatever the front screen's resolution.
  */
 @Composable
-fun PreviewPanel(config: PetConfig, running: Boolean, modifier: Modifier = Modifier) {
+fun PreviewPanel(config: PetConfig, showClock: Boolean, running: Boolean, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    // Only the clock is previewed: notifications and music are the phone's, not samples.
+    val signals = if (showClock) RearSignals(clock = RearClock(DateFormat.is24HourFormat(context))) else RearSignals.NONE
     val ref = RearGeometry.XIAOMI_17_PRO
     // Percent corners are relative to the shorter side (the height here).
     val shape = RoundedCornerShape(percent = ref.cornerRadiusPx * 100 / ref.heightPx)
@@ -55,11 +62,14 @@ fun PreviewPanel(config: PetConfig, running: Boolean, modifier: Modifier = Modif
     ) {
         AndroidView(
             factory = { RearSizedPetFrame(it) },
-            update = { it.petView.setConfig(config) },
+            update = {
+                it.petView.setConfig(config)
+                it.petView.setSignals(signals)
+            },
             modifier = Modifier.fillMaxSize(),
         )
         LensHint(Modifier.fillMaxSize())
-        if (running) LiveBadge(Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 22.dp))
+        if (running) LiveBadge(Modifier.align(Alignment.BottomEnd).padding(bottom = 12.dp, end = 22.dp))
     }
 }
 
@@ -70,6 +80,7 @@ private class RearSizedPetFrame(context: Context) : FrameLayout(context) {
     val petView = PetView(context).apply {
         setRearFacing(false)
         setKeepOut(ref.lensRightPx, ref.backBandPx)
+        setReserved(ref.bottomStripPx, ref.cornerRadiusPx)
         pivotX = 0f
         pivotY = 0f
     }

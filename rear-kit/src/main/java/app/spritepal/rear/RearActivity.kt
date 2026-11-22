@@ -46,6 +46,7 @@ class RearActivity : Activity() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 ACTION_CONFIG -> intent.getStringExtra(EXTRA_CONFIG)?.let { applyConfig(parse(it), "broadcast") }
+                ACTION_SIGNALS -> applySignals(RearSignals.fromJson(intent.getStringExtra(EXTRA_SIGNALS)))
                 ACTION_STOP -> finishAndRemoveTask()
             }
         }
@@ -61,6 +62,7 @@ class RearActivity : Activity() {
         registerReceiver(receiver, IntentFilter().apply {
             addAction(ACTION_CONFIG)
             addAction(ACTION_STOP)
+            addAction(ACTION_SIGNALS)
         }, RECEIVER_NOT_EXPORTED)
         readGeometry()
         // An intent without the extra (a re-creation, or a start by anything but our shell
@@ -69,6 +71,9 @@ class RearActivity : Activity() {
             intent?.getStringExtra(EXTRA_CONFIG), lastShown, RearKit.registry.defaultPageId,
         ) { PanelState.savedConfig(this) }
         applyConfig(initial, source.name.lowercase())
+        // What this process last received shows at once; the main process sends the current
+        // snapshot as soon as it can (nothing, if the panel is off).
+        runCatching { PanelService.requestSignals(this) }.onFailure { Log.w(TAG, "could not ask for signals: $it") }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -120,6 +125,11 @@ class RearActivity : Activity() {
         onActivity()
     }
 
+    private fun applySignals(s: RearSignals) {
+        lastSignals = s
+        page?.let { p -> runCatching { p.onSignals(s) }.onFailure { Log.w(TAG, "page could not take signals", it) } }
+    }
+
     /** Creates the page [c] names if it is not the one showing, then hands it its settings. */
     private fun showPage(c: RearConfig) {
         val wanted = RearKit.registry.pageFor(c.panel.pageId)
@@ -138,6 +148,7 @@ class RearActivity : Activity() {
             shell.show(created.view)
             created.onGeometry(geometry)
             if (dimmer.dimmed) created.onDimmed(true)
+            lastSignals?.let { runCatching { created.onSignals(it) } }
         }
         page?.onConfig(c.pageConfig(wanted.id))
     }
@@ -189,8 +200,14 @@ class RearActivity : Activity() {
         const val EXTRA_CONFIG = "config"
         const val ACTION_CONFIG = "app.spritepal.action.REAR_CONFIG"
         const val ACTION_STOP = "app.spritepal.action.REAR_STOP"
+        /** From the main process: a new [RearSignals] snapshot in [EXTRA_SIGNALS]. */
+        const val ACTION_SIGNALS = "app.spritepal.action.REAR_SIGNALS"
+        const val EXTRA_SIGNALS = "signals"
 
         /** The settings this process last showed; outlive a re-created activity. */
         @Volatile private var lastShown: RearConfig? = null
+
+        /** The signals this process last received; a re-created page starts from them. */
+        @Volatile private var lastSignals: RearSignals? = null
     }
 }

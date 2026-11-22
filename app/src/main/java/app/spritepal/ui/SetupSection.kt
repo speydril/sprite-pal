@@ -36,6 +36,7 @@ class SetupActions(
     val requestNotifications: () -> Unit,
     val openBatterySettings: () -> Unit,
     val moveXiaomiApp: (aside: Boolean) -> Unit,
+    val openNotificationAccess: () -> Unit,
 )
 
 @Composable
@@ -49,8 +50,9 @@ fun SetupCard(
     modifier: Modifier = Modifier,
 ) {
     val rows = setupRows(status)
-    val doneCount = rows.count { isDone(it, status) }
-    val complete = doneCount == rows.size
+    val required = rows.filterNot { it.optional }
+    val doneCount = required.count { isDone(it, status) }
+    val complete = doneCount == required.size
     PalCard(modifier.animateContentSize()) {
         if (complete && !expanded) {
             Row(
@@ -69,7 +71,7 @@ fun SetupCard(
             return@PalCard
         }
         SectionHeader(stringResource(R.string.setup_title)) {
-            Text(stringResource(R.string.setup_progress, doneCount, rows.size), style = MaterialTheme.typography.labelMedium, color = Pal.TextMuted)
+            Text(stringResource(R.string.setup_progress, doneCount, required.size), style = MaterialTheme.typography.labelMedium, color = Pal.TextMuted)
             if (complete) {
                 Spacer(Modifier.width(4.dp))
                 Box(
@@ -110,6 +112,13 @@ fun SetupCard(
                         showActionWhenDone = true,
                     )
                     SetupItem.XIAOMI_APP -> XiaomiRow(status, xiaomiBusy, xiaomiError, actions)
+                    SetupItem.NOTIFICATION_ACCESS -> SetupRow(
+                        done = status.notificationAccess,
+                        title = stringResource(R.string.setup_access_title),
+                        body = stringResource(R.string.setup_access_body),
+                        detail = stringResource(if (status.notificationAccess) R.string.setup_access_done else R.string.setup_access_detail),
+                        action = stringResource(R.string.setup_access_open) to actions.openNotificationAccess,
+                    )
                 }
             }
         }

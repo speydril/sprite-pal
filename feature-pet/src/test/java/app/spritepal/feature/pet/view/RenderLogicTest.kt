@@ -215,9 +215,11 @@ class PaceGovernorTest {
         // Ten seconds asleep with a Zzz spawned every 2.5 s.
         repeat(100) { i -> g.onStep(0.1f, asleep, fxSpawned = i % 25 == 0, fingerDown = false) }
         assertFalse(g.active)
-        // The same particles from an awake creature do.
-        val idle = asleep.copy(activity = Activity.IDLE)
-        g.onStep(0.1f, idle, fxSpawned = true, fingerDown = false)
+        // Nor do those of an awake creature standing calmly (a note hummed to music)...
+        g.onStep(0.1f, asleep.copy(activity = Activity.IDLE), fxSpawned = true, fingerDown = false)
+        assertFalse(g.active)
+        // ...but those of a reaction do.
+        g.onStep(0.1f, asleep.copy(activity = Activity.EXCITED), fxSpawned = true, fingerDown = false)
         assertTrue(g.active)
     }
 
@@ -253,7 +255,7 @@ class PaceGovernorTest {
         assertTrue(g.active)
 
         g.run(3f, frame(51f))
-        g.onStep(0.1f, frame(51f), fxSpawned = true, fingerDown = false)
+        g.onStep(0.1f, frame(51f, Activity.DIZZY), fxSpawned = true, fingerDown = false)
         assertTrue(g.active)
 
         g.run(3f, frame(51f))

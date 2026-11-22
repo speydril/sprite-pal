@@ -173,6 +173,21 @@ internal object Stamps {
         ".lr.rl.",
     )
 
+    // "Something new!": a bold exclamation mark, warm yellow with a dark outline.
+    private val exclaimColors = mapOf('y' to 0xffd23a, 'w' to 0xfff7cf, 'd' to 0xd99a1c)
+    private const val EXCLAIM_OUTLINE = 0x4a2a06
+    val EXCLAIM_BIG = s(
+        exclaimColors, EXCLAIM_OUTLINE,
+        "wy",
+        "yy",
+        "yy",
+        "yy",
+        "yd",
+        "..",
+        "yd",
+    )
+    val EXCLAIM_SMALL = s(exclaimColors, EXCLAIM_OUTLINE, "w", "y", "y", "d", ".", "d")
+
     private const val NOTE_OUTLINE = 0x1c2638
     private val noteTeal = mapOf('n' to 0x63e2d2, 'h' to 0xd8fff8)
     private val noteLilac = mapOf('n' to 0xcf9cff, 'h' to 0xf4e6ff)

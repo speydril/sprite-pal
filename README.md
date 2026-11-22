@@ -21,6 +21,16 @@ been checked on real hardware.
 | Plug in the charger | Three excited hops with sparks |
 | Swipe right on the back screen (a quick flick, anywhere) | Looks that way with a hop, and the phone's camera opens on the back screen. Close the camera with Back (swipe in from the right edge of the back screen) or from the front screen, and the creature is back |
 | Leave it alone, lay the phone rear-down, or it's 23:00–07:00 | Curls up and sleeps; a tap wakes it |
+| A message arrives | A speech bubble by its head with the app's icon and the sender, for a few seconds; it looks up with a hop and a "!". Then the message rests as a small icon under the clock until you clear it on the phone. Asleep at night it only turns over |
+| Play music | The song shows in the sky and play/pause/skip buttons appear along the bottom; it sways and hums a note now and then |
+
+The time and date sit in the sky (24- or 12-hour, as the phone is set), drawn in the scene's
+own pixel style. Notifications show **only which app and who** (the notification's title, which
+for a chat is the sender), never the message: the back of the phone faces other people. Clock,
+notifications and music can each be switched off in Settings ("On the back screen").
+Notifications and music need notification access (an optional setup step); without it the
+creature and the clock work as before. The buttons react to taps just above the bottom edge of
+the back screen too, since the phone keeps the very bottom strip for itself.
 
 Swipes are set in Settings ("Swipes on the back screen"): each swipe can open the camera, wake
 the back screen or do nothing. Swipe right opens the camera until you choose otherwise; the camera
@@ -76,7 +86,11 @@ With more than one device attached, pick one: `adb -s <serial> install …`.
    the user, so it is suspended instead (`pm suspend --user 0 com.xiaomi.subscreencenter`) and
    stopped. Nothing is deleted. While it is suspended Xiaomi's rear screen (clock, widgets) does
    not appear at all; **Restore** lifts the suspension.
-5. Pick a creature, press **Show on back**. A quick-settings tile ("Sprite Pal") toggles it too.
+5. Optional: **Notification access**, for notifications and music on the back. The setup row
+   opens the system screen; turn Sprite Pal on. If the switch is greyed out (HyperOS/Android
+   "restricted settings" for sideloaded apps): App info → ⋮ → **Allow restricted settings**, then
+   try again.
+6. Pick a creature, press **Show on back**. A quick-settings tile ("Sprite Pal") toggles it too.
 
 Installing over USB needs **Install via USB** switched on in Developer options, and the prompt
 on the phone accepted.
@@ -107,6 +121,9 @@ Not yet tried on the phone:
 5. **Shake and charger** reactions.
 6. **Hours later**, is the pet still there? If not, HyperOS froze the app: re-check step 3 of setup.
 7. **After a reboot**: start Shizuku, and the pet should return without pressing anything.
+8. **Notifications and music** (new): granting notification access on HyperOS; real chat apps'
+   titles (sender names, group chats); real players (play/pause/skip, the strip appearing);
+   whether taps in the bottom strip reach the buttons at all (the targets also reach above it).
 
 If something fails, open **Diagnostics** in the app and press **Copy**: it lists the displays, the
 measured rear-screen geometry, where the pet's task is and the last shell results.
@@ -152,6 +169,10 @@ adb shell am broadcast -n app.spritepal/.debug.DebugRearReceiver -a app.spritepa
     --es cmd start --ei display 2      # also: status | stop | push | diag | grant
 adb shell am broadcast -n app.spritepal/.debug.DebugRearReceiver -a app.spritepal.debug.REAR \
     --es cmd action --es id camera     # run any registered action (camera, wake)
+adb shell am broadcast -n app.spritepal/.debug.DebugRearReceiver -a app.spritepal.debug.REAR \
+    --es cmd notify --es who anna      # sample notifications: anna masha li party ben all; cancel
+adb shell am broadcast -n app.spritepal/.debug.DebugRearReceiver -a app.spritepal.debug.REAR \
+    --es cmd media-start               # a fake player: media-toggle, media-stop
 adb shell setprop debug.spritepal.camera com.android.settings/.Settings   # emulator: stand-in camera
 ```
 

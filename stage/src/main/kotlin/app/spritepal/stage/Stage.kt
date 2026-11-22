@@ -43,8 +43,10 @@ fun interface SpriteDrawer {
  *
  * Layers, back to front: cached scenery for the style's [Biome] (sky bands, sun/moon, scenery
  * layers, ground), twinkling stars, the biome's ambient motion, the creature's shadow, the
- * creature, particles; then a stepped night-light dim while asleep. Nothing is allocated per
- * frame.
+ * creature, particles, the [Hud] (clock, notification tray, now-playing strip, bubble: in front,
+ * so a big creature never hides the time); then a stepped night-light dim while asleep, which
+ * dims the HUD with everything else. Nothing is allocated
+ * per frame while the HUD stays the same.
  *
  * Everything that moves on its own (stars, ambient motion) is a pure function of a slow tick
  * ([Ambience.TICK_HZ] per second), so frames between ticks are identical and [wouldChange]
@@ -85,6 +87,17 @@ class Stage internal constructor(
     private var shownPose = SpritePose()
     private var shownBack = false
     private var shownMinute = -1
+    private var shownHud = Hud.NONE
+
+    // HUD: layout for the current screen, and the painter with its cached composites.
+    private var hudMetrics = HudMetrics()
+    /** Where HUD parts go on this stage; the host uses it for touch targets and to size what it renders. */
+    var hudLayout = HudLayout(width, height, floorY, hudMetrics)
+        private set
+    private val hud = HudPainter(width, height)
+    // This frame's burn-in drift, applied to the HUD as to the scenery.
+    private var driftDx = 0
+    private var driftDy = 0
 
     // Cache key of [background]; -1 forces a repaint.
     private var bgMinute = -1
@@ -120,6 +133,14 @@ class Stage internal constructor(
         shown = false
     }
 
+    /** The screen the HUD lays itself out for (lens column, system strips, scale). */
+    fun setHudMetrics(metrics: HudMetrics) {
+        if (metrics == hudMetrics) return
+        hudMetrics = metrics
+        hudLayout = HudLayout(width, height, floorY, metrics)
+        shown = false
+    }
+
     /**
      * Forget the last frame, so the next [wouldChange] is true. Call after anything
      * [wouldChange] cannot see, such as switching to different sprite images.
@@ -131,14 +152,15 @@ class Stage internal constructor(
     /**
      * Whether rendering [frame] after [dtSec] more seconds would change any pixel compared with
      * the last frame drawn by [render]. False only when the result would be identical: same
-     * drawn position (whole pixels), pose and side, no particles alive, no dimming step due, no
-     * star twinkle or ambient motion due within [dtSec], and the same minute. While this is
+     * drawn position (whole pixels), pose and side, an equal [hud], no particles alive, no
+     * dimming step due, no star twinkle or ambient motion due within [dtSec], and the same minute. While this is
      * false a host may skip [render] (and its own redraw) to save battery, passing the skipped
      * time on in the next call's dt; skipping is then invisible. Assumes the same sprite images
      * as the last frame (see [invalidate]). Allocation-free.
      */
-    fun wouldChange(dtSec: Float, frame: PetFrame, hour: Int, minute: Int): Boolean {
+    fun wouldChange(dtSec: Float, frame: PetFrame, hour: Int, minute: Int, hud: Hud = Hud.NONE): Boolean {
         if (!shown || !shownCreature) return true
+        if (hud != shownHud) return true
         if (particles.anyAlive()) return true
         if (minuteOfDay(hour, minute) != shownMinute) return true
         if (frame.footX.roundToInt() != shownFootX || frame.footY.roundToInt() != shownFootY) return true
@@ -174,7 +196,7 @@ class Stage internal constructor(
     /**
      * Advance particles and scenery by [dtSec] and draw one frame.
      * [front]/[back]: the creature's images; [back] may be null, then [front] is always used.
-     * [hour] 0..23 and [minute] 0..59 drive the sky.
+     * [hour] 0..23 and [minute] 0..59 drive the sky. [hud] is what the HUD shows.
      */
     fun render(
         dtSec: Float,
@@ -183,6 +205,7 @@ class Stage internal constructor(
         back: SpritePixels?,
         hour: Int,
         minute: Int,
+        hud: Hud = Hud.NONE,
     ) {
         val dt = sanitize(dtSec)
         drawScenery(dt, hour, minute)
@@ -191,7 +214,9 @@ class Stage internal constructor(
         val fy = frame.footY.roundToInt()
         drawShadow(fx, fy, frame.pose, sprite.info)
         drawer.draw(sprite.argb, sprite.info, frame.pose, pixels, width, height, fx, fy)
-        finish(dt, frame.activity == Activity.SLEEPING)
+        // Bubbles sit by the head of the creature standing, so a hop does not shake them.
+        finish(dt, frame.activity == Activity.SLEEPING, hud, hour, fx, floorY - front.info.boxHeight, front.info.boxWidth)
+        shownHud = hud
         shown = true
         shownCreature = true
         shownFootX = fx
@@ -204,10 +229,11 @@ class Stage internal constructor(
      * Like [render] but without a creature: scenery and particles only. For while the sprite is
      * still loading, or when it cannot be drawn.
      */
-    fun renderScenery(dtSec: Float, hour: Int, minute: Int) {
+    fun renderScenery(dtSec: Float, hour: Int, minute: Int, hud: Hud = Hud.NONE) {
         val dt = sanitize(dtSec)
         drawScenery(dt, hour, minute)
-        finish(dt, asleep = false)
+        finish(dt, asleep = false, hud, hour, width / 2, floorY - height / 3, 0)
+        shownHud = hud
         shown = true
         shownCreature = false
     }
@@ -231,6 +257,8 @@ class Stage internal constructor(
         // Background: repainted only when its inputs change.
         val dx = driftX(minuteOfDay)
         val dy = driftY(minuteOfDay)
+        driftDx = dx
+        driftDy = dy
         if (style.black) {
             if (bgMinute == -1 || !bgBlack) {
                 scenery.paintBlack(background)
@@ -251,10 +279,12 @@ class Stage internal constructor(
         }
     }
 
-    private fun finish(dt: Float, asleep: Boolean) {
+    private fun finish(dt: Float, asleep: Boolean, hud: Hud, hour: Int, footX: Int, headTop: Int, boxW: Int) {
         // Particles never take long steps (they are alive only while frames are not skipped).
         particles.update(min(dt, MAX_PARTICLE_DT_SEC))
         particles.draw(pixels, width, height)
+        this.hud.drawClock(pixels, hud.clock, hudLayout, hour, driftDx, driftDy)
+        this.hud.drawOverlays(pixels, hud, hudLayout, footX, headTop, boxW, driftDx, driftDy)
         stepDim(dt, asleep)
         if (dimLevel > 0) applyDim()
     }

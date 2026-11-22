@@ -21,6 +21,13 @@ import kotlinx.coroutines.launch
  *       [--es config '<json>']
  *       [--es id <actionId>]  # for cmd action: run that registered action, e.g. camera or wake
  *
+ * Stand-ins for a chat app and a music player (see DebugSignals):
+ *   --es cmd notify --es who <anna|masha|li|party|ben|all>   # post a sample notification
+ *   --es cmd cancel [--es who <id>]                          # remove one, or all
+ *   --es cmd media-start [--es title T --es artist A]        # a playing media session
+ *   --es cmd media-toggle | media-stop
+ * Transport commands the session receives are logged as "session: play/pause/next/previous".
+ *
  * The config is a rear document ({"dimAfterMinutes":5,"gestures":{...},"pages":{"pet":{...}}})
  * or, as in older notes, the flat creature settings ({"spriteId":"0006","worldScale":4}), which
  * are read as the default page's. Results go to logcat under the tag SpritePal/Debug; what the
@@ -66,6 +73,14 @@ class DebugRearReceiver : BroadcastReceiver() {
                     }
                 }
             }
+            "notify" -> when (val who = intent.getStringExtra("who") ?: "anna") {
+                "all" -> DebugSignals.senderIds().forEach { log(DebugSignals.notify(ctx, it)) }
+                else -> log(DebugSignals.notify(ctx, who))
+            }
+            "cancel" -> log(DebugSignals.cancel(ctx, intent.getStringExtra("who")))
+            "media-start" -> log(DebugSignals.mediaStart(ctx, intent.getStringExtra("title"), intent.getStringExtra("artist")))
+            "media-toggle" -> log(DebugSignals.mediaToggle())
+            "media-stop" -> log(DebugSignals.mediaStop())
             null -> Unit
             else -> log("unknown cmd $cmd")
         }

@@ -2,11 +2,14 @@ package app.spritepal.rear
 
 import android.app.Activity
 import android.app.NotificationManager
+import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
 import android.os.PowerManager
+import android.provider.Settings
 import app.spritepal.rear.service.Diagnostics
 import app.spritepal.rear.service.PanelService
 import app.spritepal.rear.service.PanelState
@@ -14,6 +17,8 @@ import app.spritepal.rear.service.RearLog
 import app.spritepal.rear.shell.IRearService
 import app.spritepal.rear.shell.RearUserService
 import app.spritepal.rear.shell.ShizukuBridge
+import app.spritepal.rear.signals.SignalHub
+import app.spritepal.rear.signals.SignalListenerService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -44,17 +49,44 @@ object RearController {
         val dm = ctx.getSystemService(DisplayManager::class.java)
         val pm = ctx.getSystemService(PowerManager::class.java)
         val xiaomi = xiaomiRearAppState(ctx)
+        val nm = ctx.getSystemService(NotificationManager::class.java)
         return SetupStatus(
             shizukuInstalled = ShizukuBridge.isInstalled(ctx),
             shizukuRunning = ShizukuBridge.isRunning(),
             shizukuGranted = ShizukuBridge.isGranted(),
             xiaomiRearAppPresent = xiaomi == XiaomiRearAppState.ACTIVE,
-            notificationsAllowed = ctx.getSystemService(NotificationManager::class.java).areNotificationsEnabled(),
+            notificationsAllowed = nm.areNotificationsEnabled(),
             batteryUnrestricted = pm.isIgnoringBatteryOptimizations(ctx.packageName),
             rearDisplayPresent = dm.getDisplay(PanelState.displayId(ctx)) != null,
             xiaomiRearAppInstalled = xiaomi != XiaomiRearAppState.ABSENT,
+            notificationAccess = runCatching { nm.isNotificationListenerAccessGranted(listenerComponent(ctx)) }.getOrDefault(false),
         )
     }
+
+    /**
+     * Opens the system screen where the user grants notification access (needed only for
+     * notifications and music on the panel): this app's own switch where the system has that
+     * screen, otherwise the list of all apps with access. False when neither could be opened.
+     */
+    fun openNotificationAccessSettings(context: Context): Boolean {
+        val ctx = sync(context)
+        val detail = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+            .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, listenerComponent(ctx).flattenToString())
+        val list = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+        return listOf(detail, list).any { intent ->
+            if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                context.startActivity(intent)
+                true
+            } catch (_: ActivityNotFoundException) {
+                false
+            } catch (_: SecurityException) {
+                false
+            }
+        }
+    }
+
+    private fun listenerComponent(ctx: Context) = ComponentName(ctx, SignalListenerService::class.java)
 
     /**
      * Shows Shizuku's permission dialog when Shizuku is running (true: shown, or already
@@ -106,6 +138,7 @@ object RearController {
     fun pushConfig(context: Context, config: RearConfig) {
         val ctx = sync(context)
         PanelState.saveConfig(ctx, config)
+        SignalHub.onConfig(ctx, config.panel)
         if (PanelState.isOn(ctx)) {
             ctx.sendBroadcast(
                 Intent(RearActivity.ACTION_CONFIG).setPackage(ctx.packageName)

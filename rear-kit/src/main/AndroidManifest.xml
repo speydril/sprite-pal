@@ -9,11 +9,16 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Package visibility: Shizuku (setup state), Xiaomi's rear launcher (present/moved aside) and
-         Xiaomi's camera (the built-in camera action is offered only where it exists). -->
+         Xiaomi's camera (the built-in camera action is offered only where it exists). Launchable
+         apps: the names of the apps whose notifications and music the signals report. -->
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
         <package android:name="com.xiaomi.subscreencenter" />
         <package android:name="com.android.camera" />
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <application>
@@ -49,6 +54,19 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps a user-chosen companion animation on the phone's rear display and moves it back when the system relocates it." />
+        </service>
+
+        <!-- Signals (signals/SignalHub): bound by the system once the user grants notification
+             access; the same grant lets the kit read media sessions. Main process. Only the
+             system may bind it (the permission). -->
+        <service
+            android:name=".signals.SignalListenerService"
+            android:exported="true"
+            android:label="@string/rear_signals_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
         </service>
 
         <service

@@ -111,6 +111,7 @@ private fun MainScreen(vm: MainViewModel, host: HostActions, gridState: LazyGrid
     ) {
         PinnedHeader(
             config = config,
+            showClock = panel.info.clock,
             selected = selected,
             running = running,
             status = status,
@@ -165,6 +166,9 @@ private fun MainScreen(vm: MainViewModel, host: HostActions, gridState: LazyGrid
                             onDim = vm::setDimAfter,
                             onStayOnWhenLocked = vm::setStayOnWhenLocked,
                             onGesture = vm::setGesture,
+                            notificationAccess = status?.notificationAccess == true,
+                            onInfo = vm::setInfo,
+                            onOpenNotificationAccess = host.setup.openNotificationAccess,
                         )
                     }
                 }
@@ -251,6 +255,7 @@ private fun LazyGridScope.creatureItems(
 @Composable
 private fun PinnedHeader(
     config: PetConfig,
+    showClock: Boolean,
     selected: SpriteEntry?,
     running: Boolean,
     status: SetupStatus?,
@@ -262,7 +267,7 @@ private fun PinnedHeader(
     Column(Modifier.padding(horizontal = Pal.Gutter), horizontalAlignment = Alignment.CenterHorizontally) {
         TopBar(onDiagnostics = onDiagnostics)
         // Width is read during layout, not composition: collapsing relayouts, never recomposes.
-        PreviewPanel(config, running, Modifier.layoutWidthFraction { collapse.widthFraction })
+        PreviewPanel(config, showClock, running, Modifier.layoutWidthFraction { collapse.widthFraction })
         Spacer(Modifier.height(6.dp))
         // One line whatever is selected, so picking a creature never moves the button.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

@@ -18,6 +18,12 @@ data class SetupStatus(
      * does not have it at all.
      */
     val xiaomiRearAppInstalled: Boolean = xiaomiRearAppPresent,
+    /**
+     * The user granted this app notification access (the system's "notification listener"
+     * switch). Optional: only notifications and music on the panel need it; see
+     * [RearController.openNotificationAccessSettings].
+     */
+    val notificationAccess: Boolean = false,
 ) {
     val xiaomiRearApp: XiaomiRearAppState
         get() = when {

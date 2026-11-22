@@ -79,6 +79,23 @@ object PetTuning {
     /** A swipe that set something off (PetEvent.Notice): one quick hop, looking that way. */
     const val NOTICE_HOP_SEC = 0.3f
     const val NOTICE_HOP_HEIGHT_PX = 4f
+
+    // Alerts (PetEvent.Alert: a notification)
+    /** Alerts closer together than this get no reaction: ten notifications are one perk-up. */
+    const val ALERT_COOLDOWN_SEC = 8f
+    const val ALERT_HOP_SEC = 0.3f
+    const val ALERT_HOP_HEIGHT_PX = 4f
+    /** A daytime nap broken by an alert: this long awake before it may doze off again. */
+    const val ALERT_WAKE_GRACE_SEC = 20f
+    /** A sleeper stirring (turning over) at an alert. */
+    const val STIR_SEC = 0.6f
+    const val STIR_SCALE_Y = 0.86f
+
+    // Music (Env.music)
+    /** One full sway left and right; lean goes 0, 1, 0, -1 px over it. */
+    const val MUSIC_SWAY_SEC = 2.4f
+    const val MUSIC_NOTE_MIN_SEC = 7f
+    const val MUSIC_NOTE_MAX_SEC = 12f
     const val ANNOY_TAPS = 4
     const val ANNOY_WINDOW_SEC = 2f
     const val ANNOY_SEC = 0.8f

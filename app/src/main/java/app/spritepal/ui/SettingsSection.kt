@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import app.spritepal.R
 import app.spritepal.feature.pet.PetConfig
 import app.spritepal.rear.PanelConfig
+import app.spritepal.rear.PanelInfo
 import app.spritepal.rear.RearAction
 import app.spritepal.rear.ShellGesture
 import app.spritepal.stage.Biome
@@ -49,8 +50,18 @@ fun SettingsCard(
     onDim: (Int) -> Unit,
     onStayOnWhenLocked: (Boolean) -> Unit,
     onGesture: (ShellGesture, String?) -> Unit,
+    /** Notification access granted: notifications and music can show. */
+    notificationAccess: Boolean,
+    onInfo: (PanelInfo) -> Unit,
+    onOpenNotificationAccess: () -> Unit,
 ) {
     PalCard {
+        SettingBlock(
+            title = stringResource(R.string.settings_info),
+            body = stringResource(R.string.settings_info_body),
+            below = { InfoSwitches(panel.info, notificationAccess, onInfo, onOpenNotificationAccess) },
+        )
+        Divider()
         // worldScale is screen pixels per sprite pixel: 2 = smallest creature, most room.
         SettingBlock(
             title = stringResource(R.string.settings_size),
@@ -96,6 +107,38 @@ fun SettingsCard(
             body = stringResource(R.string.settings_gestures_body),
             below = { GestureRows(panel, actions, availableActionIds, onGesture) },
         )
+    }
+}
+
+/**
+ * Clock, notifications, music: what the back screen shows around the creature. Notifications
+ * and music need notification access; without it a line says so, with a button to grant it.
+ */
+@Composable
+private fun InfoSwitches(info: PanelInfo, access: Boolean, onInfo: (PanelInfo) -> Unit, onOpenAccess: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SwitchBlock(
+            title = stringResource(R.string.settings_info_clock),
+            body = stringResource(R.string.settings_info_clock_body),
+            checked = info.clock,
+            onChange = { onInfo(info.copy(clock = it)) },
+        )
+        SwitchBlock(
+            title = stringResource(R.string.settings_info_notifications),
+            body = stringResource(R.string.settings_info_notifications_body),
+            checked = info.notifications,
+            onChange = { onInfo(info.copy(notifications = it)) },
+        )
+        SwitchBlock(
+            title = stringResource(R.string.settings_info_music),
+            body = stringResource(R.string.settings_info_music_body),
+            checked = info.music,
+            onChange = { onInfo(info.copy(music = it)) },
+        )
+        if (!access && (info.notifications || info.music)) {
+            Text(stringResource(R.string.settings_info_needs_access), style = MaterialTheme.typography.bodySmall, color = Pal.TextMuted)
+            SmallAction(stringResource(R.string.setup_access_open), onOpenAccess)
+        }
     }
 }
 

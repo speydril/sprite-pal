@@ -289,4 +289,12 @@ class UiLogicTest {
         assertEquals("IllegalStateException", failureText(IllegalStateException()))
         assertEquals("IllegalStateException", failureText(IllegalStateException("FAILED")))
     }
+
+    @Test fun `notification access is listed but optional`() {
+        assertTrue(SetupItem.NOTIFICATION_ACCESS in setupRows(allDone))
+        assertFalse(isDone(SetupItem.NOTIFICATION_ACCESS, allDone))
+        assertTrue(setupComplete(allDone))
+        assertFalse(SetupItem.NOTIFICATION_ACCESS in outstandingSetup(firstRun))
+        assertTrue(isDone(SetupItem.NOTIFICATION_ACCESS, allDone.copy(notificationAccess = true)))
+    }
 }

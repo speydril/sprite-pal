@@ -6,18 +6,21 @@ import app.spritepal.rear.RearGeometry
 import app.spritepal.rear.RearHost
 import app.spritepal.rear.RearPage
 import app.spritepal.rear.RearPageInstance
+import app.spritepal.rear.RearSignals
 import app.spritepal.rear.ShellGesture
 
 /** The creature, full screen on the rear display. Its settings are a [PetConfig]. */
 class PetPage : RearPage {
     override val id = ID
 
-    override fun create(host: RearHost): RearPageInstance = Instance(PetView(host.context))
+    override fun create(host: RearHost): RearPageInstance = Instance(PetView(host.context), host)
 
-    private class Instance(override val view: PetView) : RearPageInstance {
+    private class Instance(override val view: PetView, host: RearHost) : RearPageInstance {
         init {
             view.setBackgroundColor(Color.BLACK)
             view.setRearFacing(true)
+            // The strip's buttons: the media session lives in the main process.
+            view.onMediaAction = { id -> host.requestAction(id) }
         }
 
         override fun onConfig(json: String?) = view.setConfig(PetConfig.fromJson(json))
@@ -25,12 +28,19 @@ class PetPage : RearPage {
         override fun onGeometry(geometry: RearGeometry?) {
             // The creature keeps out of the lens column and the Back band; scenery still draws there.
             view.setKeepOut(geometry?.lensRightPx ?: 0, geometry?.backBandPx ?: 0)
+            view.setReserved(geometry?.bottomStripPx ?: 0, geometry?.cornerRadiusPx ?: 0)
         }
+
+        /** Clock, notifications and music, drawn into the creature's world. */
+        override fun onSignals(signals: RearSignals) = view.setSignals(signals)
 
         override fun onDimmed(dimmed: Boolean) = view.setDimmed(dimmed)
 
-        /** Touches on the creature are its own (tap, rub, pick up); the rest may be shell swipes. */
-        override fun claimsTouch(x: Float, y: Float): Boolean = view.hitsCreature(x, y)
+        /**
+         * Touches on the creature (tap, rub, pick up) and on the strip's buttons are its own;
+         * the rest may be shell swipes.
+         */
+        override fun claimsTouch(x: Float, y: Float): Boolean = view.claimsTouch(x, y)
 
         /** A swipe ran an action (the camera takes a moment to appear): look that way and hop. */
         override fun onGestureAction(gesture: ShellGesture, actionId: String) =

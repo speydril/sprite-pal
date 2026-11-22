@@ -3,6 +3,7 @@ package app.spritepal.stage
 import app.spritepal.pet.FxKind
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -114,6 +115,7 @@ internal class Particles(val capacity: Int = MAX_PARTICLES) {
             }
             FxKind.ANGER -> add(k, px + (nextFloat() - 0.5f) * 4f, py, 1.0f)
             FxKind.NOTE -> add(k, px, py, 2.2f, ph = nextFloat() * TAU, v = noteCounter++ and 3)
+            FxKind.EXCLAIM -> add(k, px, py, 1.3f)
         }
     }
 
@@ -156,6 +158,8 @@ internal class Particles(val capacity: Int = MAX_PARTICLES) {
                     x[i] = x0[i] + sin(t * 4f + phase[i]) * 3f
                     y[i] = y0[i] - 10f * t
                 }
+                // Pops up a few pixels, then holds still (a still particle redraws nothing new).
+                K_EXCLAIM -> y[i] = y0[i] - min(t, 0.12f) * 40f
             }
         }
     }
@@ -221,6 +225,10 @@ internal class Particles(val capacity: Int = MAX_PARTICLES) {
                     if (u > 0.85f && blinkOff) continue
                     Stamps.NOTES[variant[i]].draw(out, w, h, px, py)
                 }
+                K_EXCLAIM -> {
+                    if (u > 0.8f && blinkOff) continue
+                    (if (t < 0.06f) Stamps.EXCLAIM_SMALL else Stamps.EXCLAIM_BIG).draw(out, w, h, px, py)
+                }
             }
         }
     }
@@ -240,5 +248,6 @@ internal class Particles(val capacity: Int = MAX_PARTICLES) {
         private val K_DUST = FxKind.DUST.ordinal
         private val K_ANGER = FxKind.ANGER.ordinal
         private val K_NOTE = FxKind.NOTE.ordinal
+        private val K_EXCLAIM = FxKind.EXCLAIM.ordinal
     }
 }
