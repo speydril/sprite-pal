@@ -19,11 +19,11 @@ been checked on real hardware.
 | Tilt the phone | Leans and slides to the low side |
 | Shake the phone | Dizzy stars |
 | Plug in the charger | Three excited hops with sparks |
-| Swipe left on the back screen, starting away from it | Looks that way with a hop, and the phone's camera opens on the back screen. Close the camera with Back (swipe in from the right edge of the back screen) or from the front screen, and the creature is back |
+| Swipe right on the back screen (a quick flick, anywhere) | Looks that way with a hop, and the phone's camera opens on the back screen. Close the camera with Back (swipe in from the right edge of the back screen) or from the front screen, and the creature is back |
 | Leave it alone, lay the phone rear-down, or it's 23:00–07:00 | Curls up and sleeps; a tap wakes it |
 
 Swipes are set in Settings ("Swipes on the back screen"): each swipe can open the camera, wake
-the back screen or do nothing. Swipe left opens the camera until you choose otherwise; the camera
+the back screen or do nothing. Swipe right opens the camera until you choose otherwise; the camera
 is offered only on phones that have Xiaomi's camera app. Locking the phone while the camera is on
 the back closes it, and the creature is what shows after the lock.
 
@@ -96,7 +96,7 @@ Checked on a Xiaomi 18 Pro (model M610BB, HyperOS on Android 17), 2026-11-21:
 
 Not yet tried on the phone:
 
-1. **The camera on a swipe left** (new; the start command is Xiaomi's own, measured on a 17 Pro,
+1. **The camera on a swipe right** (new; the start command is Xiaomi's own, measured on a 17 Pro,
    not yet on an 18 Pro): it should open on the back, stay there, and close back to the creature.
 2. **Double-tap the rear screen**: it should not turn the screen off.
 3. **Dimming**: after the "dim after" time the rear should dim, not the front, and a touch should

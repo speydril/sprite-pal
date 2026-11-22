@@ -19,9 +19,12 @@ internal object CameraTarget {
 
     /**
      * NEW_TASK | SINGLE_TOP | EXCLUDE_FROM_RECENTS | RESET_TASK_IF_NEEDED | CLEAR_TASK, as Xiaomi's
-     * rear launcher sends them (see the class comment). As `am start -f` takes it.
+     * rear launcher sends them (see the class comment), plus NO_ANIMATION: the system's default
+     * transition slides the camera in from the right whichever way the finger went, which read
+     * as "the wrong side" on the phone. The panel slides itself out of the way in the direction
+     * of the swipe instead (ShellGestureLayout). As `am start -f` takes it.
      */
-    const val START_FLAGS = "0x30a08000"
+    const val START_FLAGS = "0x30a18000"
 
     /** The camera sometimes opens the picture just taken here; that still counts as the camera. */
     const val GALLERY_PACKAGE = "com.miui.gallery"

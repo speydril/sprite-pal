@@ -90,7 +90,17 @@ internal class PanelService : Service() {
             return START_NOT_STICKY
         }
         val actionId = intent?.takeIf { it.action == ACTION_RUN_ACTION }?.getStringExtra(EXTRA_ACTION_ID)
-        if (actionId != null) scope.launch { actions.run(actionId) }
+        if (actionId != null) scope.launch {
+            actions.run(actionId)
+            // Look sooner than the next regular tick: whatever the action brought up may be
+            // opened and closed again within seconds, and a guest the watchdog never saw in
+            // front is never cleaned up after (seen on the phone: three quick camera opens,
+            // then "no guest showed up").
+            repeat(AFTER_ACTION_CHECKS) {
+                delay(AFTER_ACTION_CHECK_MS)
+                watchdog.tick()
+            }
+        }
         if (loop?.isActive != true) {
             loop = scope.launch {
                 while (isActive) {
@@ -121,6 +131,8 @@ internal class PanelService : Service() {
         const val ACTION_RUN_ACTION = "app.spritepal.action.PANEL_RUN_ACTION"
         private const val EXTRA_WAKE = "wake"
         private const val EXTRA_ACTION_ID = "action"
+        private const val AFTER_ACTION_CHECKS = 4
+        private const val AFTER_ACTION_CHECK_MS = 1_200L
 
         /** In this (main) process. */
         @Volatile var running = false

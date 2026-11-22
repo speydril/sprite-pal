@@ -5,10 +5,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class CameraTargetTest {
-    @Test fun `the start flags are the ones Xiaomi's rear launcher sends, by name`() {
+    @Test fun `the start flags are the ones Xiaomi's rear launcher sends plus no animation, by name`() {
         val named = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or
             Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED or
-            Intent.FLAG_ACTIVITY_CLEAR_TASK
+            Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION
         assertEquals(named, Integer.decode(CameraTarget.START_FLAGS))
     }
 

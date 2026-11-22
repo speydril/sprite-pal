@@ -67,7 +67,7 @@ text and nothing else. Every field has a default, unknown fields are ignored, va
 
 `gestures` holds what the user chose: an action id, or `""` for an explicit "nothing". A gesture
 with no key was never chosen and runs its `ShellGesture.defaultActionId` when that action is
-registered and available (swipe left: `camera`, as on Xiaomi's own rear screen). Builds before the
+registered and available (swipe right: `camera`, as on Xiaomi's own rear screen). Builds before the
 camera wrote nothing for "Nothing", so their `"gestures":{}` reads as never chosen.
 
 Older builds saved one flat document (`{"spriteId": ..., "dimAfterMinutes": ..., ...}`). A

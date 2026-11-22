@@ -153,19 +153,20 @@ class RearActivity : Activity() {
 
     private fun onActivity() = dimmer.onActivity(config.panel.dimAfterMinutes)
 
-    private fun onShellGesture(gesture: ShellGesture) {
+    private fun onShellGesture(gesture: ShellGesture): Boolean {
         val registry = RearKit.registry
         val available = { id: String -> registry.action(id)?.let { a -> runCatching { a.isAvailable(this) }.getOrDefault(false) } == true }
         val actionId = config.panel.actionFor(gesture, available)
-        when {
-            actionId == null -> Log.i(TAG, "gesture $gesture -> nothing")
+        return when {
+            actionId == null -> false.also { Log.i(TAG, "gesture $gesture -> nothing") }
             // Bound earlier to an action this build or this phone does not have: nothing happens.
-            !available(actionId) -> Log.i(TAG, "gesture $gesture -> $actionId, not available here: nothing done")
+            !available(actionId) -> false.also { Log.i(TAG, "gesture $gesture -> $actionId, not available here: nothing done") }
             else -> {
                 Log.i(TAG, "gesture $gesture -> $actionId")
                 // At once, in this process: the action takes a moment to show (a camera opening).
                 page?.let { p -> runCatching { p.onGestureAction(gesture, actionId) }.onFailure { Log.w(TAG, "page feedback failed", it) } }
                 requestAction(actionId)
+                true
             }
         }
     }
