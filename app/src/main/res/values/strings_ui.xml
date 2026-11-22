@@ -12,21 +12,24 @@
     <string name="action_stop">Stop</string>
     <string name="action_starting">Starting…</string>
     <string name="action_stopping">Stopping…</string>
-    <string name="running_hint">Your changes show up on the back right away.</string>
-    <string name="running_xiaomi_hint">Locking the phone will bring Xiaomi\'s back screen up over the pet. See setup below.</string>
-    <string name="ready_xiaomi_hint">To keep the pet through a lock, move Xiaomi\'s back screen app aside first. See setup below.</string>
+    <string name="power_open_setup">Open setup</string>
     <string name="blocked_checking">Checking setup…</string>
-    <string name="blocked_no_back_screen">No back screen found on this phone.</string>
-    <string name="blocked_shizuku_install">Install Shizuku first. See setup below.</string>
-    <string name="blocked_shizuku_start">Start Shizuku first. See setup below.</string>
-    <string name="blocked_shizuku_allow">Allow Sprite Pal in Shizuku first. See setup below.</string>
+
+    <!-- Problem strip under the preview -->
+    <string name="attention_no_back_screen">No back screen found on this phone.</string>
+    <string name="attention_shizuku_install">Install Shizuku to put the pet on the back.</string>
+    <string name="attention_shizuku_start">Shizuku isn\'t running. It needs starting after every restart.</string>
+    <string name="attention_shizuku_allow">Allow Sprite Pal in Shizuku to put the pet on the back.</string>
+    <string name="attention_xiaomi">Locking the phone will bring Xiaomi\'s back screen up over the pet.</string>
+    <string name="attention_open_setup">Fix</string>
 
     <!-- Setup -->
     <string name="setup_title">Setup</string>
     <string name="setup_progress">%1$d of %2$d done</string>
     <string name="setup_complete">Setup complete</string>
-    <string name="setup_show">Show</string>
-    <string name="setup_hide">Hide</string>
+    <string name="setup_help_title">Something not working?</string>
+    <string name="setup_help_body">Diagnostics shows what your phone reports about Sprite Pal, ready to copy and send.</string>
+    <string name="setup_help_open">Open diagnostics</string>
 
     <string name="setup_back_title">Back screen</string>
     <string name="setup_back_body">No back screen found. Sprite Pal is made for phones with a screen on the back.</string>
@@ -58,17 +61,20 @@
     <string name="setup_xiaomi_title">Xiaomi back screen app</string>
     <string name="setup_xiaomi_body">Needed for the pet to stay on. Without this, locking the phone brings Xiaomi\'s own back screen up over it.</string>
     <string name="setup_xiaomi_detail">Nothing is deleted. While it\'s moved aside, Xiaomi\'s clock and widgets won\'t show on the back.</string>
-    <string name="setup_xiaomi_done">Moved aside, so the pet stays on when you lock the phone.</string>
-    <string name="setup_xiaomi_done_detail">Xiaomi\'s own back screen (clock, widgets) won\'t appear until you restore it.</string>
+    <string name="setup_xiaomi_done">Moved aside, so the pet stays on when you lock the phone. Xiaomi\'s own back screen (clock, widgets) won\'t appear until you restore it.</string>
     <string name="setup_xiaomi_move">Move aside</string>
     <string name="setup_xiaomi_restore">Restore</string>
     <string name="setup_xiaomi_failed">That didn\'t work: %1$s</string>
 
-    <string name="done">Done</string>
 
-    <!-- Tabs -->
-    <string name="tab_creature">Creature</string>
-    <string name="tab_settings">Settings</string>
+    <!-- Tab bar -->
+    <string name="nav_creature">Creature</string>
+    <string name="nav_settings">Settings</string>
+    <string name="nav_setup">Setup</string>
+    <plurals name="nav_steps_left">
+        <item quantity="one">%1$d step left</item>
+        <item quantity="other">%1$d steps left</item>
+    </plurals>
 
     <!-- Picker -->
     <string name="caption_number">#%1$s</string>
@@ -84,12 +90,13 @@
     <string name="picker_clear">Clear</string>
     <string name="picker_all">All</string>
     <string name="picker_favourites_only">Favourites only</string>
+    <string name="picker_recent">Recently picked</string>
     <string name="picker_long_press_hint">Long-press a creature to make it a favourite.</string>
     <string name="picker_no_match">Nothing matches “%1$s”.</string>
     <string name="picker_no_match_favourites">None of your favourites match “%1$s”.</string>
+    <string name="picker_no_match_recent">None of your recent picks match “%1$s”.</string>
     <string name="picker_show_all">Show all</string>
     <string name="picker_no_favourites">No favourites yet. Long-press a creature, or tap the star above, to add one.</string>
-    <string name="picker_count">%1$d creatures</string>
     <string name="picker_loading">Loading creatures…</string>
 
     <!-- Settings -->
@@ -115,13 +122,10 @@
     <string name="bg_clouds">Clouds</string>
     <string name="bg_blossom">Blossom</string>
     <string name="settings_info">On the back screen</string>
-    <string name="settings_info_body">The clock lives in the creature\'s world; notifications and music in a glass layer over it.</string>
+    <string name="settings_info_body">Notifications show only the app and who, never the message: pull down from the top edge of the back screen to see them. The music player is a swipe left from the pet.</string>
     <string name="settings_info_clock">Clock</string>
-    <string name="settings_info_clock_body">Time and date in the sky.</string>
     <string name="settings_info_notifications">Notifications</string>
-    <string name="settings_info_notifications_body">Pull down from the top edge to see them: which app and who, never the message. A card peeks in when one arrives, and the creature looks up.</string>
     <string name="settings_info_music">Music</string>
-    <string name="settings_info_music_body">The player gets a screen of its own: swipe left from the pet, swipe right to come back. Cover, progress and controls for whatever is playing.</string>
     <string name="settings_info_needs_access">Notifications and music need notification access.</string>
     <string name="settings_locked">Stay on when the phone is locked</string>
     <string name="settings_locked_body">Locking turns both screens off. With this on, the back screen is lit again a moment later.</string>

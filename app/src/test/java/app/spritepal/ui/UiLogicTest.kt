@@ -60,46 +60,83 @@ class UiLogicTest {
     // ---------------------------------------------------------------------------- search
 
     @Test fun `blank query returns everything in catalog order`() {
-        assertEquals(ids(catalog), ids(filterSprites(catalog, "  ", false, emptySet())))
+        assertEquals(ids(catalog), ids(filterSprites(catalog, "  ", PickerFilter.ALL, emptySet())))
     }
 
     @Test fun `number matches by prefix with the exact number first`() {
-        assertEquals(listOf("0025", "0250", "0251"), ids(filterSprites(catalog, "25", false, emptySet())))
+        assertEquals(listOf("0025", "0250", "0251"), ids(filterSprites(catalog, "25", PickerFilter.ALL, emptySet())))
     }
 
     @Test fun `leading zeros in the query are ignored`() {
-        assertEquals(listOf("0025", "0250", "0251"), ids(filterSprites(catalog, "025", false, emptySet())))
+        assertEquals(listOf("0025", "0250", "0251"), ids(filterSprites(catalog, "025", PickerFilter.ALL, emptySet())))
     }
 
     @Test fun `exact number brings all its forms`() {
-        assertEquals(listOf("0386", "0386-attack", "0386-speed"), ids(filterSprites(catalog, "386", false, emptySet())))
+        assertEquals(listOf("0386", "0386-attack", "0386-speed"), ids(filterSprites(catalog, "386", PickerFilter.ALL, emptySet())))
     }
 
     @Test fun `words match labels and combine with a number`() {
-        assertEquals(listOf("0386-attack"), ids(filterSprites(catalog, "386 att", false, emptySet())))
-        assertEquals(listOf("0egg", "0egg-manaphy"), ids(filterSprites(catalog, "EGG", false, emptySet())))
-        assertEquals(listOf("0550-blue-striped"), ids(filterSprites(catalog, "striped", false, emptySet())))
+        assertEquals(listOf("0386-attack"), ids(filterSprites(catalog, "386 att", PickerFilter.ALL, emptySet())))
+        assertEquals(listOf("0egg", "0egg-manaphy"), ids(filterSprites(catalog, "EGG", PickerFilter.ALL, emptySet())))
+        assertEquals(listOf("0550-blue-striped"), ids(filterSprites(catalog, "striped", PickerFilter.ALL, emptySet())))
     }
 
     @Test fun `hidden suffix names are not searchable`() {
-        assertTrue(filterSprites(catalog, "manaphy", false, emptySet()).isEmpty())
+        assertTrue(filterSprites(catalog, "manaphy", PickerFilter.ALL, emptySet()).isEmpty())
     }
 
     @Test fun `zero alone matches every numbered creature`() {
-        val result = filterSprites(catalog, "0", false, emptySet())
+        val result = filterSprites(catalog, "0", PickerFilter.ALL, emptySet())
         assertTrue(result.all { it.number != null })
         assertEquals(catalog.count { it.number != null }, result.size)
     }
 
     @Test fun `no match gives an empty list`() {
-        assertTrue(filterSprites(catalog, "999", false, emptySet()).isEmpty())
+        assertTrue(filterSprites(catalog, "999", PickerFilter.ALL, emptySet()).isEmpty())
     }
 
     @Test fun `favourites filter applies before search`() {
         val favs = setOf("0250", "0386-speed", "missing")
-        assertEquals(listOf("0250", "0386-speed"), ids(filterSprites(catalog, "", true, favs)))
-        assertEquals(listOf("0250"), ids(filterSprites(catalog, "25", true, favs)))
-        assertTrue(filterSprites(catalog, "", true, emptySet()).isEmpty())
+        assertEquals(listOf("0250", "0386-speed"), ids(filterSprites(catalog, "", PickerFilter.FAVOURITES, favs)))
+        assertEquals(listOf("0250"), ids(filterSprites(catalog, "25", PickerFilter.FAVOURITES, favs)))
+        assertTrue(filterSprites(catalog, "", PickerFilter.FAVOURITES, emptySet()).isEmpty())
+    }
+
+    @Test fun `recent filter lists newest first, skips ids gone from the catalog and still searches`() {
+        val recents = listOf("0386-speed", "missing", "0025", "0250")
+        assertEquals(listOf("0386-speed", "0025", "0250"), ids(filterSprites(catalog, "", PickerFilter.RECENT, emptySet(), recents)))
+        // Exact number first, recency otherwise.
+        assertEquals(listOf("0025", "0250"), ids(filterSprites(catalog, "25", PickerFilter.RECENT, emptySet(), recents)))
+    }
+
+    @Test fun `the creature in use always heads the recent picks`() {
+        assertEquals(listOf("0003", "0025"), recentIds(listOf("0025", "0003"), "0003"))
+        assertEquals(listOf("0386", "0025"), recentIds(listOf("0025"), "0386"))
+        assertEquals(listOf("0386"), recentIds(emptyList(), "0386"))
+    }
+
+    @Test fun `search key picks the exact number or the only result`() {
+        val all = filterSprites(catalog, "25", PickerFilter.ALL, emptySet())
+        assertEquals("0025", searchPick(all, "25")?.id)
+        assertEquals("0025", searchPick(all, "025")?.id)
+        // Several forms of one number: its first.
+        assertEquals("0386", searchPick(filterSprites(catalog, "386", PickerFilter.ALL, emptySet()), "386")?.id)
+        assertEquals("0550-blue-striped", searchPick(filterSprites(catalog, "striped", PickerFilter.ALL, emptySet()), "striped")?.id)
+    }
+
+    @Test fun `search key picks nothing when the choice is unclear`() {
+        assertNull(searchPick(filterSprites(catalog, "2", PickerFilter.ALL, emptySet()), "2"))
+        assertNull(searchPick(filterSprites(catalog, "egg", PickerFilter.ALL, emptySet()), "egg"))
+        assertNull(searchPick(emptyList(), "999"))
+    }
+
+    @Test fun `picker note explains an empty grid, else hints at favourites on the full list`() {
+        assertEquals(PickerNoteKind.LOADING, pickerNote(loading = true, empty = true, searching = false, PickerFilter.ALL, hasFavourites = false))
+        assertEquals(PickerNoteKind.NO_MATCH, pickerNote(false, empty = true, searching = true, PickerFilter.FAVOURITES, hasFavourites = true))
+        assertEquals(PickerNoteKind.NO_FAVOURITES, pickerNote(false, empty = true, searching = false, PickerFilter.FAVOURITES, hasFavourites = false))
+        assertEquals(PickerNoteKind.FAVOURITE_HINT, pickerNote(false, empty = false, searching = false, PickerFilter.ALL, hasFavourites = false))
+        assertNull(pickerNote(false, empty = false, searching = false, PickerFilter.RECENT, hasFavourites = false))
+        assertNull(pickerNote(false, empty = false, searching = false, PickerFilter.ALL, hasFavourites = true))
     }
 
     // ---------------------------------------------------------------------------- variants
@@ -276,6 +313,47 @@ class UiLogicTest {
     @Test fun `stop is never blocked`() {
         assertNull(startBlocker(null, running = true))
         assertNull(startBlocker(firstRun, running = true))
+    }
+
+    // ---------------------------------------------------------------------------- navigation
+
+    @Test fun `opens on setup only when the pet cannot go on the back`() {
+        assertEquals(Section.SETUP, initialSection(firstRun))
+        assertEquals(Section.SETUP, initialSection(allDone.copy(shizukuRunning = false)))
+        assertEquals(Section.SETUP, initialSection(allDone.copy(rearDisplayPresent = false)))
+        assertEquals(Section.CREATURE, initialSection(allDone))
+        // Steps that only make it more reliable do not hijack the first screen.
+        assertEquals(Section.CREATURE, initialSection(allDone.copy(batteryUnrestricted = false, xiaomiRearAppPresent = true)))
+        assertEquals(Section.CREATURE, initialSection(null))
+    }
+
+    @Test fun `setup badge counts required steps left`() {
+        assertEquals(0, setupBadge(allDone))
+        assertEquals(0, setupBadge(null))
+        assertEquals(3, setupBadge(firstRun))
+        assertEquals(0, setupBadge(allDone.copy(notificationAccess = false)))
+    }
+
+    @Test fun `attention strip shows the most urgent problem, never on setup`() {
+        assertNull(attention(allDone, Section.CREATURE))
+        assertNull(attention(null, Section.CREATURE))
+        assertEquals(Attention.SHIZUKU_NOT_INSTALLED, attention(firstRun, Section.CREATURE))
+        assertEquals(Attention.SHIZUKU_NOT_RUNNING, attention(allDone.copy(shizukuRunning = false), Section.SETTINGS))
+        assertEquals(Attention.SHIZUKU_NOT_ALLOWED, attention(allDone.copy(shizukuGranted = false), Section.CREATURE))
+        assertEquals(Attention.NO_BACK_SCREEN, attention(firstRun.copy(rearDisplayPresent = false), Section.CREATURE))
+        assertEquals(Attention.XIAOMI_WILL_COVER, attention(allDone.copy(xiaomiRearAppPresent = true), Section.CREATURE))
+        // Battery alone is left to the badge.
+        assertNull(attention(allDone.copy(batteryUnrestricted = false), Section.CREATURE))
+        assertNull(attention(firstRun, Section.SETUP))
+    }
+
+    @Test fun `power button follows transition, then running, then whether it can start`() {
+        assertEquals(PowerState.STARTING, powerState(firstRun, running = false, Transition.STARTING))
+        assertEquals(PowerState.STOPPING, powerState(allDone, running = true, Transition.STOPPING))
+        assertEquals(PowerState.ON, powerState(firstRun, running = true, null))
+        assertEquals(PowerState.READY, powerState(allDone, running = false, null))
+        assertEquals(PowerState.BLOCKED, powerState(firstRun, running = false, null))
+        assertEquals(PowerState.BLOCKED, powerState(null, running = false, null))
     }
 
     // ---------------------------------------------------------------------------- errors

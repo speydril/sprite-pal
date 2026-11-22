@@ -26,7 +26,7 @@ class SharedPrefsStore(private val prefs: SharedPreferences) : KeyValueStore {
 
 /**
  * The front screen's saved choices: the creature ([pet]), the rear panel's own settings
- * ([panel]) and the set of favourite sprite ids. Every change is written straight away. The
+ * ([panel]), the set of favourite sprite ids and the recently picked ones ([recents]). Every change is written straight away. The
  * settings screen is the only writer; [rearConfig] is what it hands to the rear display.
  *
  * Builds before the module split kept creature and panel settings in one flat document under
@@ -46,6 +46,10 @@ class ConfigStore(private val kv: KeyValueStore, fallback: () -> RearConfig = { 
 
     private val _favourites = MutableStateFlow(decodeFavourites(kv.getString(KEY_FAVOURITES)))
     val favourites: StateFlow<Set<String>> = _favourites.asStateFlow()
+
+    private val _recents = MutableStateFlow(decodeIds(kv.getString(KEY_RECENTS)))
+    /** Sprite ids picked lately, newest first, at most [MAX_RECENTS]. */
+    val recents: StateFlow<List<String>> = _recents.asStateFlow()
 
     init {
         val savedPet = kv.getString(KEY_PET)
@@ -79,6 +83,17 @@ class ConfigStore(private val kv: KeyValueStore, fallback: () -> RearConfig = { 
         id in now
     }
 
+    /** Moves [id] to the front of [recents]; writes only when the order changes. */
+    fun noteRecent(id: String) {
+        synchronized(lock) {
+            val now = withRecent(_recents.value, id)
+            if (now != _recents.value) {
+                kv.putString(KEY_RECENTS, JSONArray(now).toString())
+                _recents.value = now
+            }
+        }
+    }
+
     private fun <T> update(
         state: MutableStateFlow<T>,
         key: String,
@@ -101,6 +116,8 @@ class ConfigStore(private val kv: KeyValueStore, fallback: () -> RearConfig = { 
         internal const val KEY_PANEL = "panel_json"
         internal const val KEY_LEGACY_CONFIG = "config_json"
         internal const val KEY_FAVOURITES = "favourites_json"
+        internal const val KEY_RECENTS = "recents_json"
+        const val MAX_RECENTS = 15
 
         fun open(context: Context, fallback: () -> RearConfig = { RearConfig() }): ConfigStore =
             ConfigStore(SharedPrefsStore(context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)), fallback)
@@ -112,13 +129,20 @@ class ConfigStore(private val kv: KeyValueStore, fallback: () -> RearConfig = { 
 
         internal fun encodeFavourites(ids: Set<String>): String = JSONArray(ids.sorted()).toString()
 
-        internal fun decodeFavourites(json: String?): Set<String> {
-            if (json.isNullOrBlank()) return emptySet()
+        internal fun decodeFavourites(json: String?): Set<String> = decodeIds(json).toSet()
+
+        /** [list] with [id] first and no repeats, cut to [max]. */
+        internal fun withRecent(list: List<String>, id: String, max: Int = MAX_RECENTS): List<String> =
+            (listOf(id) + list.filter { it != id }).take(max)
+
+        /** A JSON array of ids in order, blanks and repeats dropped; empty for anything unreadable. */
+        internal fun decodeIds(json: String?): List<String> {
+            if (json.isNullOrBlank()) return emptyList()
             return try {
                 val arr = JSONArray(json)
-                buildSet { for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotBlank() }?.let(::add) }
+                (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }.distinct()
             } catch (_: Exception) {
-                emptySet()
+                emptyList()
             }
         }
     }

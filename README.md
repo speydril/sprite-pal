@@ -85,7 +85,8 @@ With more than one device attached, pick one: `adb -s <serial> install …`.
    Shizuku does not survive a reboot: start it again after each one. The pet comes back by itself
    within a minute of Shizuku running (Sprite Pal asks the Shizuku app for it, no need to open
    either app again), but it won't light a dark rear screen on its own.
-2. Open Sprite Pal and work down the setup list: allow it in Shizuku ("Allow all the time"),
+2. Open Sprite Pal. While the pet cannot go on the back it opens on the **Setup** tab; work down
+   the list: allow it in Shizuku ("Allow all the time"),
    (Sprite Pal shows no notification of its own: it does not ask for the permission, so the
    one Android requires of an app that keeps running stays out of the status bar.)
 3. In the system's app settings for Sprite Pal, set battery to **No restrictions** and turn on
@@ -95,12 +96,31 @@ With more than one device attached, pick one: `adb -s <serial> install …`.
    Xiaomi's own rear screen up over the pet. On Android 17 the system refuses to uninstall it for
    the user, so it is suspended instead (`pm suspend --user 0 com.xiaomi.subscreencenter`) and
    stopped. Nothing is deleted. While it is suspended Xiaomi's rear screen (clock, widgets) does
-   not appear at all; **Restore** lifts the suspension.
+   not appear at all; **Restore** (on the Setup tab) lifts the suspension.
 5. Optional: **Notification access**, for notifications and music on the back. The setup row
    opens the system screen; turn Sprite Pal on. If the switch is greyed out (HyperOS/Android
    "restricted settings" for sideloaded apps): App info → ⋮ → **Allow restricted settings**, then
    try again.
-6. Pick a creature, press **Show on back**. A quick-settings tile ("Sprite Pal") toggles it too.
+6. Pick a creature, press **Show on back** (top right). A quick-settings tile ("Sprite Pal")
+   toggles it too.
+
+## The app
+
+The live preview, shaped like the rear screen, and the on/off button stay at the top whatever
+you do; a bar at the bottom switches between three tabs, each keeping its own scroll position
+(tap the open tab again to jump to its top):
+
+- **Creature**: the selected creature's Shiny / Female looks and favourite star, number search
+  and an All / ★ favourites / recent switch stay put above the grid. Type a number and press the
+  keyboard's search key to pick that creature straight away. Long-press a creature to make it a
+  favourite.
+- **Settings**: size and background first (visible with the preview at full size), then what
+  shows on the back (clock, notifications, music), staying on when locked and dimming, and the
+  swipes.
+- **Setup**: every setup step with its button, the Xiaomi app's **Restore**, and
+  **Diagnostics**. The tab shows how many required steps are left. When Shizuku is not running
+  (or not installed or allowed) a strip under the preview says so on every tab, with the button
+  that fixes it.
 
 Installing over USB needs **Install via USB** switched on in Developer options, and the prompt
 on the phone accepted.
@@ -156,7 +176,7 @@ Not yet tried on the phone:
    8. Look at the frosted layer in daylight over a bright scene and at night over a dark one:
       the text should read easily on both.
 
-If something fails, open **Diagnostics** in the app and press **Copy**: it lists the displays, the
+If something fails, open **Diagnostics** (Setup tab) and press **Copy**: it lists the displays, the
 measured rear-screen geometry, where the pet's task is and the last shell results.
 `adb logcat -s SpritePal/Rear SpritePal/Shell SpritePal/Controller` shows the same live.
 

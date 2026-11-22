@@ -95,6 +95,28 @@ class ConfigStoreTest {
         assertEquals(setOf("0003"), ConfigStore(kv).favourites.value)
     }
 
+    @Test fun `recents keep the newest first, without repeats, and reload`() {
+        val kv = MemoryStore()
+        val store = ConfigStore(kv)
+        store.noteRecent("0025")
+        store.noteRecent("0003")
+        store.noteRecent("0025")
+        assertEquals(listOf("0025", "0003"), store.recents.value)
+        assertEquals(listOf("0025", "0003"), ConfigStore(kv).recents.value)
+        val writes = kv.writes
+        store.noteRecent("0025")
+        assertEquals(writes, kv.writes)
+    }
+
+    @Test fun `recents are capped and tolerant of junk`() {
+        val many = (1..ConfigStore.MAX_RECENTS + 5).map { it.toString() }
+        val capped = many.fold(emptyList<String>()) { list, id -> ConfigStore.withRecent(list, id) }
+        assertEquals(ConfigStore.MAX_RECENTS, capped.size)
+        assertEquals(many.last(), capped.first())
+        assertEquals(listOf("a", "b"), ConfigStore.decodeIds("[\"a\",\"\",\"b\",\"a\"]"))
+        assertTrue(ConfigStore.decodeIds("not json").isEmpty())
+    }
+
     @Test fun `favourites encoding is sorted and tolerant of junk`() {
         assertEquals("[\"0003\",\"0025\"]", ConfigStore.encodeFavourites(setOf("0025", "0003")))
         assertEquals(setOf("a", "b"), ConfigStore.decodeFavourites("[\"a\",\"b\",\"\",\"a\"]"))

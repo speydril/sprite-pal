@@ -42,21 +42,33 @@ object SpriteLabels {
 
 // ------------------------------------------------------------------------------------ search
 
+/** Which creatures the picker lists before any search: all of them, the favourites, or the recent picks. */
+enum class PickerFilter { ALL, FAVOURITES, RECENT }
+
 /**
- * The sprites to show for a search [query] and filter. Digits match the start of the number
+ * The sprites to show for a search [query] and [filter]. Digits match the start of the number
  * ("25" finds 25 and 250-259, exact match first; leading zeros are ignored); words match the
- * label ("attack", "egg"). Several terms must all match. Catalog order is kept otherwise.
+ * label ("attack", "egg"). Several terms must all match. [PickerFilter.RECENT] lists [recents]
+ * newest first (ids no longer in the catalog are skipped); the others keep catalog order.
  */
 fun filterSprites(
     entries: List<SpriteEntry>,
     query: String,
-    favouritesOnly: Boolean,
+    filter: PickerFilter,
     favourites: Set<String>,
+    recents: List<String> = emptyList(),
 ): List<SpriteEntry> {
-    val pool = if (favouritesOnly) entries.filter { it.id in favourites } else entries
-    val terms = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val pool = when (filter) {
+        PickerFilter.ALL -> entries
+        PickerFilter.FAVOURITES -> entries.filter { it.id in favourites }
+        PickerFilter.RECENT -> {
+            val byId = entries.associateBy { it.id }
+            recents.mapNotNull { byId[it] }
+        }
+    }
+    val terms = searchTerms(query)
     if (terms.isEmpty()) return pool
-    val numberTerm = terms.firstOrNull { t -> t.all { it.isDigit() } }?.trimStart('0')
+    val numberTerm = numberTerm(terms)
     val wordTerms = terms.filterNot { t -> t.all { it.isDigit() } }
     val matches = pool.filter { e ->
         val numberOk = when {
@@ -71,6 +83,39 @@ fun filterSprites(
     // Stable partition: exact number first (all its forms), then the rest.
     return matches.filter { it.number == exact } + matches.filter { it.number != exact }
 }
+
+private fun searchTerms(query: String): List<String> = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+
+/** The first all-digit term without leading zeros ("" for "0"); null when there is none. */
+private fun numberTerm(terms: List<String>): String? = terms.firstOrNull { t -> t.all { it.isDigit() } }?.trimStart('0')
+
+/**
+ * What the keyboard's search key picks from [results] (as [filterSprites] returned them for
+ * [query]), so "641" then search selects 641 without a tap on the grid: the only result, or
+ * the creature with exactly the typed number. Null when the choice is not clear.
+ */
+fun searchPick(results: List<SpriteEntry>, query: String): SpriteEntry? {
+    results.singleOrNull()?.let { return it }
+    val exact = numberTerm(searchTerms(query))?.toIntOrNull() ?: return null
+    return results.firstOrNull { it.number == exact }
+}
+
+/** The line above the grid, if any: why it is empty, or how to make a favourite. */
+enum class PickerNoteKind { LOADING, NO_MATCH, NO_FAVOURITES, FAVOURITE_HINT }
+
+fun pickerNote(loading: Boolean, empty: Boolean, searching: Boolean, filter: PickerFilter, hasFavourites: Boolean): PickerNoteKind? = when {
+    loading -> PickerNoteKind.LOADING
+    empty && searching -> PickerNoteKind.NO_MATCH
+    empty && filter == PickerFilter.FAVOURITES -> PickerNoteKind.NO_FAVOURITES
+    !hasFavourites && filter == PickerFilter.ALL -> PickerNoteKind.FAVOURITE_HINT
+    else -> null
+}
+
+/**
+ * The recent picks, newest first, with the creature in use always at the front: it is the
+ * most recent one even before anything was picked in this build.
+ */
+fun recentIds(saved: List<String>, current: String): List<String> = (listOf(current) + saved).distinct()
 
 // ------------------------------------------------------------------------------------ variants
 
@@ -234,6 +279,56 @@ fun startBlocker(s: SetupStatus?, running: Boolean): StartBlocker? {
         ShizukuStep.NOT_ALLOWED -> StartBlocker.SHIZUKU_NOT_ALLOWED
         ShizukuStep.READY -> null
     }
+}
+
+// ------------------------------------------------------------------------------------ navigation
+
+/** The three parts of the screen, one per bottom-bar tab, in bar order. */
+enum class Section { CREATURE, SETTINGS, SETUP }
+
+/**
+ * Where the screen opens: on Setup when the pet cannot go on the back at all (first run, or
+ * Shizuku not started after a restart), so the fix is the first thing seen; otherwise on the
+ * creature.
+ */
+fun initialSection(s: SetupStatus?): Section {
+    val blocker = startBlocker(s, running = false)
+    return if (blocker != null && blocker != StartBlocker.CHECKING) Section.SETUP else Section.CREATURE
+}
+
+/** The count on the Setup tab: required steps still to do. */
+fun setupBadge(s: SetupStatus?): Int = s?.let { outstandingSetup(it).size } ?: 0
+
+/**
+ * A problem worth a strip under the preview on every tab but Setup (which lists it anyway):
+ * what stops the pet from going on the back, then Xiaomi's screen taking over on lock.
+ */
+enum class Attention { NO_BACK_SCREEN, SHIZUKU_NOT_INSTALLED, SHIZUKU_NOT_RUNNING, SHIZUKU_NOT_ALLOWED, XIAOMI_WILL_COVER }
+
+/** The one problem to surface in [section], most urgent first; null when there is none. */
+fun attention(s: SetupStatus?, section: Section): Attention? {
+    if (s == null || section == Section.SETUP) return null
+    if (!s.rearDisplayPresent) return Attention.NO_BACK_SCREEN
+    return when (shizukuStep(s)) {
+        ShizukuStep.NOT_INSTALLED -> Attention.SHIZUKU_NOT_INSTALLED
+        ShizukuStep.NOT_RUNNING -> Attention.SHIZUKU_NOT_RUNNING
+        ShizukuStep.NOT_ALLOWED -> Attention.SHIZUKU_NOT_ALLOWED
+        ShizukuStep.READY -> if (xiaomiWillCover(s)) Attention.XIAOMI_WILL_COVER else null
+    }
+}
+
+/** A start or stop just asked for; the button holds still for a moment so it is not undone by a double tap. */
+enum class Transition { STARTING, STOPPING }
+
+/** What the on/off button shows. [BLOCKED] looks off and leads to Setup instead of starting. */
+enum class PowerState { READY, BLOCKED, STARTING, ON, STOPPING }
+
+fun powerState(s: SetupStatus?, running: Boolean, transition: Transition?): PowerState = when {
+    transition == Transition.STARTING -> PowerState.STARTING
+    transition == Transition.STOPPING -> PowerState.STOPPING
+    running -> PowerState.ON
+    startBlocker(s, running = false) == null -> PowerState.READY
+    else -> PowerState.BLOCKED
 }
 
 // ------------------------------------------------------------------------------------ errors

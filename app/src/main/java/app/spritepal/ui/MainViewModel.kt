@@ -24,11 +24,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Tab { CREATURE, SETTINGS }
-
-/** A start or stop just asked for; the button holds still for a moment so it is not undone by a double tap. */
-enum class Transition { STARTING, STOPPING }
-
 /**
  * State for the one screen. Choices go through [ConfigStore] (saved immediately) and the whole
  * rear document is then handed to [RearController.pushConfig], which updates a running panel
@@ -48,6 +43,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         .filter { it.offeredForGestures && runCatching { it.isAvailable(app) }.getOrDefault(false) }
         .map { it.id }
     val favourites: StateFlow<Set<String>> = store.favourites
+    val recents: StateFlow<List<String>> = store.recents
     val running: StateFlow<Boolean> = RearController.running
 
     var catalog by mutableStateOf<List<SpriteEntry>>(emptyList())
@@ -55,10 +51,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var status by mutableStateOf<SetupStatus?>(null)
         private set
 
-    var tab by mutableStateOf(Tab.CREATURE)
+    var section by mutableStateOf(Section.CREATURE)
     var query by mutableStateOf("")
-    var favouritesOnly by mutableStateOf(false)
-    var setupExpanded by mutableStateOf(false)
+    var filter by mutableStateOf(PickerFilter.ALL)
 
     var xiaomiBusy by mutableStateOf(false)
         private set
@@ -78,8 +73,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         // status() also loads `running` from storage; do it once synchronously so the first
-        // frame shows the right button.
+        // frame shows the right button and opens on the right tab.
         status = runCatching { RearController.status(app) }.getOrNull()
+        section = initialSection(status)
         RearController.pushConfig(app, store.rearConfig())
         viewModelScope.launch {
             catalog = withContext(Dispatchers.IO) { runCatching { SpriteCatalog.entries(app) }.getOrDefault(emptyList()) }
@@ -93,7 +89,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun selectedEntry(): SpriteEntry? = catalog.firstOrNull { it.id == pet.value.spriteId }
+    private fun selectedEntry(): SpriteEntry? = catalog.firstOrNull { it.id == pet.value.spriteId }
 
     fun refreshStatus() {
         if (statusJob?.isActive == true) return
@@ -105,7 +101,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- choices
 
-    fun select(entry: SpriteEntry) = updatePet { it.withSprite(entry) }
+    fun select(entry: SpriteEntry) {
+        updatePet { it.withSprite(entry) }
+        store.noteRecent(entry.id)
+    }
     fun setShiny(on: Boolean) = updatePet { it.copy(shiny = on) }
     fun setFemale(on: Boolean) = updatePet { it.copy(female = on) }
     fun setScale(scale: Int) = updatePet { it.copy(worldScale = scale) }
@@ -130,17 +129,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- rear
 
-    fun startOrStop() {
-        if (transition != null) return
+    /** The on/off button when it can act: starts or stops. (While the pet cannot start it leads to Setup instead.) */
+    fun togglePower() {
+        when (powerState(status, running.value, transition)) {
+            PowerState.READY, PowerState.ON -> startOrStop()
+            PowerState.BLOCKED, PowerState.STARTING, PowerState.STOPPING -> Unit
+        }
+    }
+
+    private fun startOrStop() {
         val app = getApplication<Application>()
         transition = if (running.value) {
             RearController.stop(app)
             Transition.STOPPING
-        } else if (startBlocker(status, running = false) == null) {
+        } else {
             RearController.start(app, store.rearConfig())
             Transition.STARTING
-        } else {
-            return
         }
         transitionJob?.cancel()
         transitionJob = viewModelScope.launch {

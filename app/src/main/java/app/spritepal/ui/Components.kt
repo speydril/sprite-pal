@@ -36,11 +36,13 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -255,4 +257,70 @@ fun SettingBlock(title: String, body: String, modifier: Modifier = Modifier, tra
             below()
         }
     }
+}
+
+/**
+ * The big control. Filled accent by default; [outlined] with a live dot for "on". [muted]
+ * looks off but still takes taps (it explains or leads somewhere). While [busy] it keeps its
+ * look, shows a spinner and ignores taps.
+ */
+@Composable
+fun PrimaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    outlined: Boolean = false,
+    muted: Boolean = false,
+    busy: Boolean = false,
+    minHeight: Dp = 52.dp,
+    onClickLabel: String? = null,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    val faint = !enabled || muted
+    val bg = when {
+        faint -> Pal.SurfaceHigh
+        outlined -> Pal.Surface
+        else -> Pal.Accent
+    }
+    val fg = when {
+        faint -> Pal.TextFaint
+        outlined -> Pal.Accent
+        else -> Pal.OnAccent
+    }
+    Row(
+        modifier
+            .minimumInteractiveComponentSize()
+            .defaultMinSize(minHeight = minHeight)
+            .clip(shape)
+            .background(bg)
+            .then(if (outlined && !faint) Modifier.border(1.5.dp, Pal.Accent, shape) else Modifier)
+            .clickable(enabled = enabled && !busy, role = Role.Button, onClickLabel = onClickLabel, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        when {
+            busy -> {
+                CircularProgressIndicator(Modifier.size(14.dp), color = fg, strokeWidth = 2.dp)
+                Spacer(Modifier.width(10.dp))
+            }
+            outlined && !faint -> {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(Pal.Accent))
+                Spacer(Modifier.width(10.dp))
+            }
+        }
+        Text(text, style = MaterialTheme.typography.labelLarge, color = fg, textAlign = TextAlign.Center, maxLines = 1)
+    }
+}
+
+/** Soft edge where a list slides under what is pinned above it. */
+@Composable
+fun TopFade(modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(12.dp)
+            .background(Brush.verticalGradient(listOf(Pal.Background, Pal.Background.copy(alpha = 0f)))),
+    )
 }

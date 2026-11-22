@@ -14,7 +14,7 @@ import kotlin.math.max
 
 /**
  * Tiny hand-placed pixel glyphs, drawn on whole device pixels so they stay crisp. They give
- * the app its toy feel and avoid pulling in an icon library for six symbols.
+ * the app its toy feel and avoid pulling in an icon library for a handful of symbols.
  */
 class PixelGlyph private constructor(val rows: List<String>) {
     val width = rows.maxOf { it.length }
@@ -57,6 +57,37 @@ class PixelGlyph private constructor(val rows: List<String>) {
             ".###...",
             ".....#.",
             "......#",
+        )
+        val Recent = of(
+            "..###..",
+            ".#...#.",
+            "#..#..#",
+            "#..##.#",
+            "#.....#",
+            ".#...#.",
+            "..###..",
+        )
+        val Gear = of(
+            "....#....",
+            ".#.###.#.",
+            "..#####..",
+            ".##...##.",
+            "###...###",
+            ".##...##.",
+            "..#####..",
+            ".#.###.#.",
+            "....#....",
+        )
+        val Wrench = of(
+            ".....#..#",
+            ".....#..#",
+            ".....####",
+            "....####.",
+            "...###...",
+            "..###....",
+            ".###.....",
+            "###......",
+            ".#.......",
         )
         val Pal = of(
             ".#.....#.",

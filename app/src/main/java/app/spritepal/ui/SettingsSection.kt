@@ -1,19 +1,23 @@
 package app.spritepal.ui
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,8 +39,24 @@ import app.spritepal.rear.RearAction
 import app.spritepal.rear.ShellGesture
 import app.spritepal.stage.Biome
 
+/** What the settings tab can change. */
+class SettingsActions(
+    val onScale: (Int) -> Unit,
+    val onBackground: (String) -> Unit,
+    val onInfo: (PanelInfo) -> Unit,
+    val onStayOnWhenLocked: (Boolean) -> Unit,
+    val onDim: (Int) -> Unit,
+    val onGesture: (ShellGesture, String?) -> Unit,
+    val onOpenNotificationAccess: () -> Unit,
+)
+
+/**
+ * The settings tab, grouped and ordered by how often each is changed: the creature's look
+ * first (fits above the fold with the preview at full size, so its effect is seen at once),
+ * then what shows on the back, the screen's behaviour, and the swipes.
+ */
 @Composable
-fun SettingsCard(
+fun SettingsSection(
     config: PetConfig,
     panel: PanelConfig,
     /** Image of the selected creature as shown; auto picks the scene from it. */
@@ -45,96 +65,93 @@ fun SettingsCard(
     actions: List<RearAction>,
     /** The ids of the actions that work on this phone: what a gesture is offered. */
     availableActionIds: List<String>,
-    onScale: (Int) -> Unit,
-    onBackground: (String) -> Unit,
-    onDim: (Int) -> Unit,
-    onStayOnWhenLocked: (Boolean) -> Unit,
-    onGesture: (ShellGesture, String?) -> Unit,
     /** Notification access granted: notifications and music can show. */
     notificationAccess: Boolean,
-    onInfo: (PanelInfo) -> Unit,
-    onOpenNotificationAccess: () -> Unit,
+    scrollState: ScrollState,
+    on: SettingsActions,
 ) {
-    PalCard {
-        SettingBlock(
-            title = stringResource(R.string.settings_info),
-            body = stringResource(R.string.settings_info_body),
-            below = { InfoSwitches(panel.info, notificationAccess, onInfo, onOpenNotificationAccess) },
-        )
-        Divider()
-        // worldScale is screen pixels per sprite pixel: 2 = smallest creature, most room.
-        SettingBlock(
-            title = stringResource(R.string.settings_size),
-            body = stringResource(R.string.settings_size_body),
-            below = {
-                Segmented(
-                    options = SIZE_STEPS,
-                    selected = config.worldScale,
-                    label = { stringResource(sizeName(it)) },
-                    onSelect = onScale,
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(scrollState)
+                .padding(start = Pal.Gutter, end = Pal.Gutter, top = 4.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(Pal.Gap),
+        ) {
+            PalCard {
+                // worldScale is screen pixels per sprite pixel: 2 = smallest creature, most room.
+                SettingBlock(
+                    title = stringResource(R.string.settings_size),
+                    body = stringResource(R.string.settings_size_body),
+                    below = {
+                        Segmented(
+                            options = SIZE_STEPS,
+                            selected = config.worldScale,
+                            label = { stringResource(sizeName(it)) },
+                            onSelect = on.onScale,
+                        )
+                    },
                 )
-            },
-        )
-        Divider()
-        SettingBlock(
-            title = stringResource(R.string.settings_background),
-            body = stringResource(R.string.settings_background_body),
-            below = { BackgroundChooser(backgroundChoice(config.background), creaturePath, onBackground) },
-        )
-        Divider()
-        SwitchBlock(
-            title = stringResource(R.string.settings_locked),
-            body = stringResource(R.string.settings_locked_body),
-            checked = panel.stayOnWhenLocked,
-            onChange = onStayOnWhenLocked,
-        )
-        Divider()
-        SettingBlock(
-            title = stringResource(R.string.settings_dim),
-            body = stringResource(R.string.settings_dim_body),
-            below = {
-                Segmented(
-                    options = stepsIncluding(panel.dimAfterMinutes, DIM_STEPS),
-                    selected = panel.dimAfterMinutes,
-                    label = { if (it == 0) stringResource(R.string.dim_never) else stringResource(R.string.dim_minutes, it) },
-                    onSelect = onDim,
+                Divider()
+                SettingBlock(
+                    title = stringResource(R.string.settings_background),
+                    body = stringResource(R.string.settings_background_body),
+                    below = { BackgroundChooser(backgroundChoice(config.background), creaturePath, on.onBackground) },
                 )
-            },
-        )
-        Divider()
-        SettingBlock(
-            title = stringResource(R.string.settings_gestures),
-            body = stringResource(R.string.settings_gestures_body),
-            below = { GestureRows(panel, actions, availableActionIds, onGesture) },
-        )
+            }
+            PalCard {
+                SettingBlock(
+                    title = stringResource(R.string.settings_info),
+                    body = stringResource(R.string.settings_info_body),
+                    below = { InfoChips(panel.info, notificationAccess, on.onInfo, on.onOpenNotificationAccess) },
+                )
+            }
+            PalCard {
+                SwitchBlock(
+                    title = stringResource(R.string.settings_locked),
+                    body = stringResource(R.string.settings_locked_body),
+                    checked = panel.stayOnWhenLocked,
+                    onChange = on.onStayOnWhenLocked,
+                )
+                Divider()
+                SettingBlock(
+                    title = stringResource(R.string.settings_dim),
+                    body = stringResource(R.string.settings_dim_body),
+                    below = {
+                        Segmented(
+                            options = stepsIncluding(panel.dimAfterMinutes, DIM_STEPS),
+                            selected = panel.dimAfterMinutes,
+                            label = { if (it == 0) stringResource(R.string.dim_never) else stringResource(R.string.dim_minutes, it) },
+                            onSelect = on.onDim,
+                        )
+                    },
+                )
+            }
+            PalCard {
+                SettingBlock(
+                    title = stringResource(R.string.settings_gestures),
+                    body = stringResource(R.string.settings_gestures_body),
+                    below = { GestureRows(panel, actions, availableActionIds, on.onGesture) },
+                )
+            }
+        }
+        TopFade()
     }
 }
 
 /**
- * Clock, notifications, music: what the back screen shows around the creature. Notifications
- * and music need notification access; without it a line says so, with a button to grant it.
+ * Clock, notifications, music: what the back screen shows around the creature, as three chips
+ * on one line. Notifications and music need notification access; without it a line says so,
+ * with a button to grant it.
  */
 @Composable
-private fun InfoSwitches(info: PanelInfo, access: Boolean, onInfo: (PanelInfo) -> Unit, onOpenAccess: () -> Unit) {
+private fun InfoChips(info: PanelInfo, access: Boolean, onInfo: (PanelInfo) -> Unit, onOpenAccess: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SwitchBlock(
-            title = stringResource(R.string.settings_info_clock),
-            body = stringResource(R.string.settings_info_clock_body),
-            checked = info.clock,
-            onChange = { onInfo(info.copy(clock = it)) },
-        )
-        SwitchBlock(
-            title = stringResource(R.string.settings_info_notifications),
-            body = stringResource(R.string.settings_info_notifications_body),
-            checked = info.notifications,
-            onChange = { onInfo(info.copy(notifications = it)) },
-        )
-        SwitchBlock(
-            title = stringResource(R.string.settings_info_music),
-            body = stringResource(R.string.settings_info_music_body),
-            checked = info.music,
-            onChange = { onInfo(info.copy(music = it)) },
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(Pal.Gap)) {
+            ToggleChip(stringResource(R.string.settings_info_clock), info.clock, enabled = true, onChange = { onInfo(info.copy(clock = it)) })
+            ToggleChip(stringResource(R.string.settings_info_notifications), info.notifications, enabled = true, onChange = { onInfo(info.copy(notifications = it)) })
+            ToggleChip(stringResource(R.string.settings_info_music), info.music, enabled = true, onChange = { onInfo(info.copy(music = it)) })
+        }
         if (!access && (info.notifications || info.music)) {
             Text(stringResource(R.string.settings_info_needs_access), style = MaterialTheme.typography.bodySmall, color = Pal.TextMuted)
             SmallAction(stringResource(R.string.setup_access_open), onOpenAccess)
@@ -192,7 +209,8 @@ private fun gestureName(g: ShellGesture): Int = when (g) {
 
 /**
  * Every background as a small rendered tile in a wrapped grid, so all twelve are visible at
- * once. Three columns on a phone, narrow ones included; two only when there is no room.
+ * once. Four columns on a phone (three rows, short enough to sit above the fold); fewer only
+ * when there is no room.
  */
 @Composable
 private fun BackgroundChooser(selected: String, creaturePath: String?, onSelect: (String) -> Unit) {
@@ -202,7 +220,7 @@ private fun BackgroundChooser(selected: String, creaturePath: String?, onSelect:
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val gap = Pal.Gap
-        val columns = ((maxWidth + gap) / (TILE_MIN_WIDTH + gap)).toInt().coerceIn(2, 3)
+        val columns = ((maxWidth + gap) / (TILE_MIN_WIDTH + gap)).toInt().coerceIn(2, 4)
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(gap)) {
             BACKGROUND_CHOICES.chunked(columns).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
@@ -274,7 +292,7 @@ private fun biomeName(b: Biome): Int = when (b) {
     Biome.BLOSSOM -> R.string.bg_blossom
 }
 
-private val TILE_MIN_WIDTH = 80.dp
+private val TILE_MIN_WIDTH = 72.dp
 private const val TILE_ASPECT = 1.75f
 
 @Composable

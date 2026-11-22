@@ -1,29 +1,27 @@
 package app.spritepal.ui
 
-import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.spritepal.R
 import app.spritepal.rear.SetupStatus
@@ -38,52 +36,54 @@ class SetupActions(
     val openNotificationAccess: () -> Unit,
 )
 
+/**
+ * The setup tab: every step with its state and the button that does it, then where to look
+ * when something still does not work. Steps stay listed once done, so restoring Xiaomi's app
+ * or re-opening battery settings is one tap from here.
+ */
 @Composable
-fun SetupCard(
-    status: SetupStatus,
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
+fun SetupSection(
+    status: SetupStatus?,
     xiaomiBusy: Boolean,
     xiaomiError: String?,
     actions: SetupActions,
-    modifier: Modifier = Modifier,
+    onDiagnostics: () -> Unit,
+    scrollState: ScrollState,
 ) {
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(scrollState)
+                .padding(start = Pal.Gutter, end = Pal.Gutter, top = 4.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(Pal.Gap),
+        ) {
+            if (status == null) {
+                PalCard { Text(stringResource(R.string.blocked_checking), style = MaterialTheme.typography.bodyMedium, color = Pal.TextMuted) }
+            } else {
+                SetupSteps(status, xiaomiBusy, xiaomiError, actions)
+            }
+            PalCard {
+                SetupRowLayout(mark = { PixelIcon(PixelGlyph.Search, Pal.TextMuted, size = 16.dp) }) {
+                    Text(stringResource(R.string.setup_help_title), style = MaterialTheme.typography.bodyMedium, color = Pal.Text)
+                    Text(stringResource(R.string.setup_help_body), style = MaterialTheme.typography.bodySmall, color = Pal.TextMuted)
+                    Spacer(Modifier.height(4.dp))
+                    SmallAction(stringResource(R.string.setup_help_open), onDiagnostics)
+                }
+            }
+        }
+        TopFade()
+    }
+}
+
+@Composable
+private fun SetupSteps(status: SetupStatus, xiaomiBusy: Boolean, xiaomiError: String?, actions: SetupActions) {
     val rows = setupRows(status)
     val required = rows.filterNot { it.optional }
     val doneCount = required.count { isDone(it, status) }
-    val complete = doneCount == required.size
-    PalCard(modifier.animateContentSize()) {
-        if (complete && !expanded) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .clip(RoundedCornerShape(Pal.ControlRadius))
-                    .clickable(role = Role.Button) { onExpandedChange(true) },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                StatusMark(done = true)
-                Spacer(Modifier.width(12.dp))
-                Text(stringResource(R.string.setup_complete), style = MaterialTheme.typography.bodyMedium, color = Pal.Text, modifier = Modifier.weight(1f))
-                Text(stringResource(R.string.setup_show), style = MaterialTheme.typography.labelMedium, color = Pal.Accent)
-            }
-            return@PalCard
-        }
-        SectionHeader(stringResource(R.string.setup_title)) {
+    PalCard {
+        SectionHeader(stringResource(if (doneCount == required.size) R.string.setup_complete else R.string.setup_title)) {
             Text(stringResource(R.string.setup_progress, doneCount, required.size), style = MaterialTheme.typography.labelMedium, color = Pal.TextMuted)
-            if (complete) {
-                Spacer(Modifier.width(4.dp))
-                Box(
-                    Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clip(RoundedCornerShape(Pal.ControlRadius))
-                        .clickable(role = Role.Button) { onExpandedChange(false) }
-                        .padding(horizontal = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(stringResource(R.string.setup_hide), style = MaterialTheme.typography.labelMedium, color = Pal.Accent)
-                }
-            }
         }
         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
             rows.forEach { item ->
@@ -125,8 +125,8 @@ private fun XiaomiRow(status: SetupStatus, busy: Boolean, error: String?, action
     SetupRow(
         done = aside,
         title = stringResource(R.string.setup_xiaomi_title),
-        body = stringResource(if (aside) R.string.setup_xiaomi_done else R.string.setup_xiaomi_body),
-        detail = stringResource(if (aside) R.string.setup_xiaomi_done_detail else R.string.setup_xiaomi_detail),
+        body = stringResource(R.string.setup_xiaomi_body),
+        detail = stringResource(if (aside) R.string.setup_xiaomi_done else R.string.setup_xiaomi_detail),
         error = error?.let { stringResource(R.string.setup_xiaomi_failed, it) },
         // Restore stays available when done, unlike the other rows.
         action = stringResource(if (aside) R.string.setup_xiaomi_restore else R.string.setup_xiaomi_move) to
@@ -174,6 +174,7 @@ private fun StepTick(text: String, done: Boolean) {
     }
 }
 
+/** One step. Its [body] (why it is needed) shows only while it is still to do; done, the row is its title and [detail]. */
 @Composable
 private fun SetupRow(
     done: Boolean,
@@ -186,26 +187,32 @@ private fun SetupRow(
     busy: Boolean = false,
     extra: @Composable () -> Unit = {},
 ) {
-    Row(Modifier.fillMaxWidth()) {
-        StatusMark(done, Modifier.padding(top = 1.dp))
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, color = Pal.Text)
-            Text(body, style = MaterialTheme.typography.bodySmall, color = Pal.TextMuted)
-            extra()
-            if (detail != null) {
-                Spacer(Modifier.height(4.dp))
-                Text(detail, style = MaterialTheme.typography.bodySmall, color = if (done) Pal.TextMuted else Pal.Text)
-            }
-            if (error != null) {
-                Spacer(Modifier.height(6.dp))
-                Text(error, style = MaterialTheme.typography.bodySmall, color = Pal.Error)
-            }
-            if (action != null && (!done || showActionWhenDone)) {
-                // SmallAction carries 4dp of touch margin above and below its outline.
-                Spacer(Modifier.height(4.dp))
-                SmallAction(action.first, action.second, busy = busy)
-            }
+    SetupRowLayout(mark = { StatusMark(done, Modifier.padding(top = 1.dp)) }) {
+        Text(title, style = MaterialTheme.typography.bodyMedium, color = Pal.Text)
+        if (!done) Text(body, style = MaterialTheme.typography.bodySmall, color = Pal.TextMuted)
+        extra()
+        if (detail != null) {
+            if (!done) Spacer(Modifier.height(4.dp))
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = if (done) Pal.TextMuted else Pal.Text)
         }
+        if (error != null) {
+            Spacer(Modifier.height(6.dp))
+            Text(error, style = MaterialTheme.typography.bodySmall, color = Pal.Error)
+        }
+        if (action != null && (!done || showActionWhenDone)) {
+            // SmallAction carries 4dp of touch margin above and below its outline.
+            Spacer(Modifier.height(4.dp))
+            SmallAction(action.first, action.second, busy = busy)
+        }
+    }
+}
+
+/** A marker in a 22dp column, then the content. */
+@Composable
+private fun SetupRowLayout(mark: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth()) {
+        Box(Modifier.width(22.dp), contentAlignment = Alignment.TopCenter) { mark() }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f), content = content)
     }
 }
