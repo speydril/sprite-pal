@@ -41,6 +41,7 @@ internal class Watchdog(private val context: Context, private val report: (Panel
 
     fun requestWake() {
         wakeRequestedAt = SystemClock.elapsedRealtime()
+        ShizukuBridge.noteInterest()
     }
 
     fun close() {
@@ -72,7 +73,9 @@ internal class Watchdog(private val context: Context, private val report: (Panel
     suspend fun tick(ignoreCooldown: Boolean = false) = mutex.withLock {
         if (!PanelState.isOn(context)) return@withLock
         if (!ShizukuBridge.isGranted()) {
-            // Normal after a reboot until the user restarts Shizuku: just wait.
+            // Normal after a reboot until the user restarts Shizuku: wait, and ask its app now and
+            // then, because a restarted Shizuku does not announce itself to a running client.
+            ShizukuBridge.askForBinder(context)
             show(if (ShizukuBridge.isRunning()) PanelStatus.NO_PERMISSION else PanelStatus.NO_SHIZUKU)
             return@withLock
         }

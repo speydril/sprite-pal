@@ -83,7 +83,8 @@ With more than one device attached, pick one: `adb -s <serial> install …`.
    or on the phone alone: Developer options → Wireless debugging, pair once from Shizuku's
    **Pairing** notification, then **Start**. Also turn on **USB debugging (Security settings)**.
    Shizuku does not survive a reboot: start it again after each one. The pet comes back by itself
-   once Shizuku is running, but it won't light a dark rear screen on its own.
+   within a minute of Shizuku running (Sprite Pal asks the Shizuku app for it, no need to open
+   either app again), but it won't light a dark rear screen on its own.
 2. Open Sprite Pal and work down the setup list: allow it in Shizuku ("Allow all the time"),
    allow notifications (the "pet is on" notification is what keeps the app alive).
 3. In the system's app settings for Sprite Pal, set battery to **No restrictions** and turn on

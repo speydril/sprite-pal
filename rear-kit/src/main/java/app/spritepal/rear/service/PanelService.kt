@@ -11,6 +11,7 @@ import android.os.IBinder
 import android.os.Looper
 import app.spritepal.rear.RearController
 import app.spritepal.rear.RearKit
+import app.spritepal.rear.shell.ShizukuBridge
 import app.spritepal.rear.signals.SignalHub
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,7 +53,12 @@ internal class PanelService : Service() {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> lockRelight.onFrontScreenOff()
                 // Unlocking and waking can both move a show-when-locked task between displays.
-                Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> scope.launch { watchdog.tick() }
+                Intent.ACTION_SCREEN_ON -> scope.launch { watchdog.tick() }
+                Intent.ACTION_USER_PRESENT -> {
+                    // After an unlock is when Shizuku gets restarted by hand: look for it eagerly.
+                    ShizukuBridge.noteInterest()
+                    scope.launch { watchdog.tick() }
+                }
             }
         }
     }

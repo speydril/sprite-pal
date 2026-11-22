@@ -1,13 +1,19 @@
 package app.spritepal.rear.shell
 
+import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.os.Binder
+import android.os.Bundle
 import android.os.DeadObjectException
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.Parcel
+import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +32,10 @@ internal object ShizukuBridge {
     const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
     private const val PERMISSION_REQUEST = 4711
     private const val BIND_TIMEOUT_MS = 10_000L
+    private const val ACTION_REQUEST_BINDER = "rikka.shizuku.intent.action.REQUEST_BINDER"
+    private const val EXTRA_REQUEST_DATA = "data"
+    private const val KEY_REQUEST_BINDER = "binder"
+    private const val TRANSACTION_BINDER = 1
 
     /** Invoked (main thread) when Shizuku comes up or permission is granted. */
     @Volatile var onAvailable: (() -> Unit)? = null
@@ -36,6 +46,8 @@ internal object ShizukuBridge {
     private var args: Shizuku.UserServiceArgs? = null
     private var bindRequested = false
     private var listenersAdded = false
+    private val askPacer = BinderAskPacer()
+    private var askReply: BinderReply? = null
 
     fun isInstalled(context: Context): Boolean = try {
         context.packageManager.getPackageInfo(SHIZUKU_PACKAGE, 0)
@@ -49,6 +61,50 @@ internal object ShizukuBridge {
     fun isGranted(): Boolean = isRunning() && runCatching {
         !Shizuku.isPreV11() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
     }.getOrDefault(false)
+
+    /** Somebody wants the panel now (an explicit start, an unlock): ask for Shizuku soon and often. */
+    fun noteInterest() = askPacer.interest(SystemClock.elapsedRealtime())
+
+    /**
+     * Asks the Shizuku app for its server, unless connected or asked recently ([BinderAskPacer]).
+     * The answer arrives like any other connection: through [onAvailable].
+     *
+     * Needed because the server does not reliably announce itself to a client that is already
+     * running. It hands out its binder when a client's process starts or an activity of it
+     * comes to the front; the announcement to all clients at server start did not arrive on the
+     * Xiaomi 18 Pro (Android 17, Shizuku 13.6). The panel's service is up from boot, long before
+     * anyone restarts Shizuku, so without this the panel stayed off after every reboot until
+     * the app was opened once. The request is the one Shizuku's own `rish` shell makes: a
+     * broadcast carrying a binder that the Shizuku app calls back with the server's.
+     */
+    fun askForBinder(context: Context) {
+        addListeners()
+        if (isRunning() || !askPacer.due(SystemClock.elapsedRealtime())) return
+        val app = context.applicationContext ?: context
+        val reply = synchronized(lock) { askReply ?: BinderReply(app).also { askReply = it } }
+        val intent = Intent(ACTION_REQUEST_BINDER)
+            .setPackage(SHIZUKU_PACKAGE)
+            .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+            .putExtra(EXTRA_REQUEST_DATA, Bundle().apply { putBinder(KEY_REQUEST_BINDER, reply) })
+        runCatching { app.sendBroadcast(intent) }.onFailure { Log.w(TAG, "asking for the binder failed", it) }
+    }
+
+    /** What the Shizuku app calls back on: transaction 1 carrying the server's binder, or null. */
+    private class BinderReply(private val context: Context) : Binder() {
+        @SuppressLint("RestrictedApi") // the entry point Shizuku's own provider hands a binder to
+        override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+            if (code != TRANSACTION_BINDER) return super.onTransact(code, data, reply, flags)
+            // Only the Shizuku app was sent this object; make sure it is the one answering.
+            val shizukuUid = runCatching { context.packageManager.getPackageUid(SHIZUKU_PACKAGE, 0) }.getOrNull()
+            if (shizukuUid == null || getCallingUid() != shizukuUid) return true
+            val server = runCatching { data.readStrongBinder() }.getOrNull()
+            if (server == null || !server.pingBinder()) return true // Shizuku is not running (yet)
+            Log.i(TAG, "binder received on request")
+            runCatching { Shizuku.onBinderReceived(server, context.packageName) }
+                .onFailure { Log.w(TAG, "the requested binder was not accepted", it) }
+            return true
+        }
+    }
 
     /** Shows Shizuku's permission dialog. False if Shizuku is not running (nothing to ask). */
     fun requestPermission(): Boolean {
