@@ -13,8 +13,10 @@ enum class ShellGesture(
     val defaultActionId: String? = null,
 ) {
     /** Opens the camera by default, as on Xiaomi's own rear screen. */
-    SWIPE_LEFT("swipeLeft", defaultActionId = "camera"),
-    SWIPE_RIGHT("swipeRight"),
+    SWIPE_LEFT("swipeLeft"),
+    // The finger moves right, bringing in what is "to the left": where Xiaomi's own rear screen
+    // keeps its camera. On the phone the owner's habitual camera swipe arrived as this one.
+    SWIPE_RIGHT("swipeRight", defaultActionId = "camera"),
 }
 
 /**

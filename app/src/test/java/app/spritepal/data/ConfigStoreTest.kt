@@ -46,25 +46,25 @@ class ConfigStoreTest {
         val kv = MemoryStore()
         val store = ConfigStore(kv)
         store.updatePet { it.copy(spriteId = "0386-attack", shiny = true, background = PetConfig.BACKGROUND_BLACK) }
-        store.updatePanel { it.copy(dimAfterMinutes = 15).withGesture(ShellGesture.SWIPE_LEFT, "wake") }
+        store.updatePanel { it.copy(dimAfterMinutes = 15).withGesture(ShellGesture.SWIPE_RIGHT, "wake") }
         val reloaded = ConfigStore(kv)
         assertEquals(store.pet.value, reloaded.pet.value)
         assertEquals(store.panel.value, reloaded.panel.value)
         assertEquals("0386-attack", reloaded.pet.value.spriteId)
         assertTrue(reloaded.pet.value.shiny)
-        assertEquals("wake", reloaded.panel.value.actionFor(ShellGesture.SWIPE_LEFT) { true })
+        assertEquals("wake", reloaded.panel.value.actionFor(ShellGesture.SWIPE_RIGHT) { true })
     }
 
     @Test fun `the owner's saved gestures from before the camera read as never chosen, and an explicit nothing sticks`() {
         // What the earlier build stored for the panel, whatever was picked.
         val kv = MemoryStore(mapOf(ConfigStore.KEY_PANEL to """{"page":"","dimAfterMinutes":5,"stayOnWhenLocked":true,"gestures":{}}"""))
         val store = ConfigStore(kv)
-        assertEquals("camera", store.panel.value.actionFor(ShellGesture.SWIPE_LEFT) { it == "camera" })
-        store.updatePanel { it.withGesture(ShellGesture.SWIPE_LEFT, null) }
+        assertEquals("camera", store.panel.value.actionFor(ShellGesture.SWIPE_RIGHT) { it == "camera" })
+        store.updatePanel { it.withGesture(ShellGesture.SWIPE_RIGHT, null) }
         val reloaded = ConfigStore(kv)
-        assertNull(reloaded.panel.value.actionFor(ShellGesture.SWIPE_LEFT) { true })
+        assertNull(reloaded.panel.value.actionFor(ShellGesture.SWIPE_RIGHT) { true })
         // ...and the rear display gets the same explicit nothing.
-        assertNull(reloaded.rearConfig().panel.actionFor(ShellGesture.SWIPE_LEFT) { true })
+        assertNull(reloaded.rearConfig().panel.actionFor(ShellGesture.SWIPE_RIGHT) { true })
     }
 
     @Test fun `update clamps out-of-range values`() {
