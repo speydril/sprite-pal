@@ -20,9 +20,9 @@ class XiaomiRearAppStateTest {
     @Test
     fun setupStatusKeepsOldFieldAndDefaultsTheNewOne() {
         fun status(present: Boolean, installed: Boolean? = null) = if (installed == null) {
-            SetupStatus(true, true, true, present, true, true, true)
+            SetupStatus(true, true, true, present, true, true)
         } else {
-            SetupStatus(true, true, true, present, true, true, true, xiaomiRearAppInstalled = installed)
+            SetupStatus(true, true, true, present, true, true, xiaomiRearAppInstalled = installed)
         }
         assertEquals(XiaomiRearAppState.ACTIVE, status(present = true).xiaomiRearApp)
         assertTrue(status(present = true).xiaomiRearAppInstalled)

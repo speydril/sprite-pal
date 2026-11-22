@@ -24,13 +24,13 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * The sheets, their handles and the peek card over the page: their state, their motion and their
+ * The sheets and the peek card over the page: their state, their motion and their
  * views, which exist only while shown. [ShellGestureLayout] owns the views' parent and routes
  * touches here; nothing in this class runs while everything is closed and hidden (no frame
  * callback, no timer, no view).
  *
  * At most one sheet is open or moving at a time. While one is, the page is covered: frosted with
- * the sheet's progress, told so ([Listener.onCovered]), and the handles and the peek step aside.
+ * the sheet's progress, told so ([Listener.onCovered]), and the peek steps aside.
  */
 internal class SheetLayer(
     private val root: ShellGestureLayout,
@@ -75,7 +75,6 @@ internal class SheetLayer(
                 closeAll(animated = false)
                 peek.remove()
             }
-            updateHandles()
         }
 
     val peek = Peek()
@@ -98,10 +97,7 @@ internal class SheetLayer(
     fun destroy() {
         closeAll(animated = false)
         peek.remove()
-        slots.forEach { s ->
-            s.removeHandle()
-            runCatching { s.instance.onDestroy() }
-        }
+        slots.forEach { s -> runCatching { s.instance.onDestroy() } }
         slots.clear()
         handler.removeCallbacksAndMessages(null)
         stopTicking()
@@ -117,10 +113,7 @@ internal class SheetLayer(
 
     /** The free column or the strips changed: put everything where it now belongs. */
     fun relayout() {
-        slots.forEach { s ->
-            s.view?.let { it.layoutParams = sheetParams(s.sheet.edge) }
-            s.handleFrame?.let { it.layoutParams = handleParams(s.sheet.edge); it.blurPx = metrics.blurPx }
-        }
+        slots.forEach { s -> s.view?.let { it.layoutParams = sheetParams(s.sheet.edge) } }
         peek.relayout()
     }
 
@@ -142,16 +135,6 @@ internal class SheetLayer(
     fun pullable(): Set<SheetEdge> =
         if (active != null) emptySet()
         else slots.filter { s -> guarded(s, "canOpen") { s.instance.canOpen } == true }.mapTo(HashSet()) { it.sheet.edge }
-
-    /** The closed sheet whose handle is at ([x], [y]), with a little room around it. */
-    fun handleAt(x: Float, y: Float): Slot? {
-        if (active != null) return null
-        val slop = root.touchSlopPx
-        return slots.firstOrNull { s ->
-            val f = s.handleFrame ?: return@firstOrNull false
-            f.alpha > 0.5f && hits(f, x, y, slop)
-        }
-    }
 
     /** Whether ([x], [y]) is on the active sheet's content. */
     fun onActiveContent(x: Float, y: Float): Boolean = active?.view?.let { hits(it, x, y, 0f) } == true
@@ -197,7 +180,6 @@ internal class SheetLayer(
                 handler.removeCallbacks(autoClose)
                 root.page.setCover(0f, metrics.blurPx)
             }
-            updateHandles()
         }
     }
 
@@ -227,8 +209,6 @@ internal class SheetLayer(
         }
     }
 
-    private fun updateHandles() = slots.forEach { it.updateHandle() }
-
     /** The touch ended: views built in case it became a pull, and not used, go again. */
     fun discardPrepared() = slots.forEach { it.discardPrepared() }
 
@@ -241,18 +221,6 @@ internal class SheetLayer(
             leftMargin = m.columnLeftPx
             topMargin = m.gutterPx
             bottomMargin = m.gutterPx
-        }
-    }
-
-    private fun handleParams(edge: SheetEdge): FrameLayout.LayoutParams {
-        val m = metrics
-        val strip = root.geometry?.bottomStripPx ?: 0
-        return FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            gravity = Gravity.RIGHT or if (edge == SheetEdge.TOP) Gravity.TOP else Gravity.BOTTOM
-            rightMargin = root.width - m.columnRightPx
-            topMargin = m.gutterPx
-            // Above the strip the system keeps: touches starting there never reach the app.
-            bottomMargin = strip + m.gutterPx
         }
     }
 
@@ -282,10 +250,6 @@ internal class SheetLayer(
             private set
         private val spring = Spring()
         private var drag: SheetDrag? = null
-        private var handleShown = false
-        var handleFrame: GlassFrame? = null
-            private set
-        private var handleContent: View? = null
 
         // ---- RearHost
         override val context: Context get() = base.context
@@ -305,12 +269,6 @@ internal class SheetLayer(
 
         override fun close() {
             if (phase != Phase.CLOSED) settle(0f, 0f)
-        }
-
-        override fun setHandleShown(shown: Boolean) {
-            if (shown == handleShown) return
-            handleShown = shown
-            updateHandle()
         }
 
         override fun peek(durationMs: Long, content: (Context) -> View): Boolean = peek.show(this, durationMs, content)
@@ -451,43 +409,6 @@ internal class SheetLayer(
             }
             if (coverPage) root.page.setCover(min(1f, max(0f, progress)), metrics.blurPx)
         }
-
-        // ---- handle
-
-        fun updateHandle() {
-            val want = handleShown && showing && active == null
-            val f = handleFrame
-            if (want && f == null) {
-                val content = guarded(this, "createHandleView") { instance.createHandleView(root.context) } ?: return
-                val frame = GlassFrame(root.context, root.page).apply {
-                    pill = true
-                    blurPx = metrics.blurPx
-                    addView(content, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                    alpha = 0f
-                    translationY = HANDLE_RISE_DP * root.density
-                }
-                handleFrame = frame
-                handleContent = content
-                root.addOverlay(frame, handleParams(sheet.edge), above = root.page)
-                frame.animate().alpha(1f).translationY(0f).setDuration(HANDLE_FADE_MS).withEndAction(null).start()
-            } else if (!want && f != null) {
-                if (!showing) removeHandle() else f.animate().alpha(0f).translationY(HANDLE_RISE_DP * root.density)
-                    .setDuration(HANDLE_FADE_MS).withEndAction { if (!(handleShown && showing && active == null)) removeHandle() else updateHandle() }
-                    .start()
-            } else if (want && f != null && f.alpha < 1f) {
-                f.animate().alpha(1f).translationY(0f).setDuration(HANDLE_FADE_MS).withEndAction(null).start()
-            }
-        }
-
-        fun removeHandle() {
-            val f = handleFrame ?: return
-            f.animate().cancel()
-            handleFrame = null
-            handleContent = null
-            root.removeOverlay(f)
-        }
-
-        val handleView: View? get() = handleContent
     }
 
     // ================================================================ the peek card
@@ -650,7 +571,5 @@ internal class SheetLayer(
         const val TAG = "SpritePal/Sheets"
         const val RUBBER_DP = 28f
         const val OPEN_DAMPING = 0.86f
-        const val HANDLE_FADE_MS = 180L
-        const val HANDLE_RISE_DP = 10f
     }
 }

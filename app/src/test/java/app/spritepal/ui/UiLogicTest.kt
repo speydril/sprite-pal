@@ -200,12 +200,12 @@ class UiLogicTest {
 
     private val allDone = SetupStatus(
         shizukuInstalled = true, shizukuRunning = true, shizukuGranted = true,
-        xiaomiRearAppPresent = false, notificationsAllowed = true, batteryUnrestricted = true,
+        xiaomiRearAppPresent = false, batteryUnrestricted = true,
         rearDisplayPresent = true, xiaomiRearAppInstalled = true,
     )
     private val firstRun = SetupStatus(
         shizukuInstalled = false, shizukuRunning = false, shizukuGranted = false,
-        xiaomiRearAppPresent = true, notificationsAllowed = false, batteryUnrestricted = false,
+        xiaomiRearAppPresent = true, batteryUnrestricted = false,
         rearDisplayPresent = true,
     )
 
@@ -226,7 +226,7 @@ class UiLogicTest {
 
     @Test fun `first run lists every actionable row`() {
         assertEquals(
-            listOf(SetupItem.SHIZUKU, SetupItem.XIAOMI_APP, SetupItem.BATTERY, SetupItem.NOTIFICATIONS),
+            listOf(SetupItem.SHIZUKU, SetupItem.XIAOMI_APP, SetupItem.BATTERY),
             outstandingSetup(firstRun),
         )
     }
@@ -262,7 +262,7 @@ class UiLogicTest {
     @Test fun `start is allowed once shizuku is ready and the back screen exists`() {
         assertNull(startBlocker(allDone, running = false))
         // Optional steps do not block.
-        assertNull(startBlocker(allDone.copy(notificationsAllowed = false, batteryUnrestricted = false, xiaomiRearAppPresent = true), false))
+        assertNull(startBlocker(allDone.copy(batteryUnrestricted = false, xiaomiRearAppPresent = true), false))
     }
 
     @Test fun `start blockers in order of what to fix first`() {

@@ -21,8 +21,11 @@ internal enum class PanelStatus(@param:StringRes val text: Int) {
 }
 
 /**
- * The foreground notification of [PanelService]: what keeps the app alive while the panel is on,
- * with a Stop button. Titled with the app's own label.
+ * The foreground notification of [PanelService]: what keeps the app alive while the panel is on.
+ * Android requires one of every foreground service, but nobody needs to see this one (the panel
+ * itself shows that it is on; a tile and the app switch it off), so the app does not ask for the
+ * notification permission and Android keeps it out of the status bar and the shade. Its status
+ * line and Stop button are what the system's list of active apps has to go on.
  */
 internal class PanelNotification(private val service: Service) {
     @Volatile private var shown: PanelStatus? = null

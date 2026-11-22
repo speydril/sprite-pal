@@ -14,8 +14,8 @@ import app.spritepal.rear.RearGlass
 import app.spritepal.rear.ShellGesture
 
 /**
- * The root of the rear display: the page (in a [PageFrame]) and, over it, the sheet layer's
- * views (handles, sheets, the peek card), which [SheetLayer] adds and removes as they show.
+ * The root of the rear display: the page that is showing (in a [PageFrame], see [PageDeck]) and, over it, the sheet layer's
+ * views (sheets, the peek card), which [SheetLayer] adds and removes as they show.
  *
  * Every touch passes through here first and [TouchArbiter] decides whose it is: the page's (a
  * shell swipe or a pull from an edge may still take it, the page then gets ACTION_CANCEL), the
@@ -28,7 +28,7 @@ internal class ShellGestureLayout(
     context: Context,
     private val claims: (x: Float, y: Float) -> Boolean,
     private val claimsExclusively: (x: Float, y: Float) -> Boolean,
-    /** Returns true when the gesture set something off (then the page slides out of the way). */
+    /** Returns true when the gesture ran an action (then the page slides out of the way). */
     private val onGesture: (ShellGesture) -> Boolean,
 ) : FrameLayout(context) {
 
@@ -53,6 +53,14 @@ internal class ShellGestureLayout(
     /** Who gets the events of the touch in progress; null: nobody (the host has it, or no one). */
     private var target: View? = null
 
+    /** The page view that is showing, or sliding in. */
+    private var shown: View? = null
+
+    /** One page sliding in over another; [replaced] runs once the old one is out of sight. */
+    private class Transition(val incoming: View, val outgoing: View, val replaced: (View) -> Unit)
+
+    private var transition: Transition? = null
+
     /** -1 or +1 while the page is slid out to the left or right; 0 while it is in place. */
     private var slidOut = 0
     private val slideBack = Runnable { slideIn() }
@@ -64,15 +72,77 @@ internal class ShellGestureLayout(
 
     // ================================================================ page and overlays
 
-    /** Shows [view] full-size as the page, replacing whatever page was there. */
-    fun show(view: View) {
-        removeCallbacks(slideBack)
-        slidOut = 0
-        page.removeAllViews()
-        page.addView(view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    /**
+     * Shows [view] full-size as the page, at once. The view it replaces, if any, is handed to
+     * [replaced], which decides what becomes of it (removed from [page], or kept there hidden).
+     */
+    fun show(view: View, replaced: (View) -> Unit) {
+        finishTransition()
+        endSlideOut()
+        val old = shown
+        place(view)
+        shown = view
+        if (old != null && old !== view) replaced(old)
     }
 
-    /** Adds an overlay view: right above [above] (handles sit just over the page), else on top. */
+    /**
+     * Shows [view] as the page by sliding it in, from the right or the left, while the page it
+     * replaces slides out the other way; [replaced] gets that one once it is out of sight.
+     */
+    fun slideTo(view: View, fromRight: Boolean, replaced: (View) -> Unit) {
+        finishTransition()
+        endSlideOut()
+        val old = shown
+        if (old == null || old === view || width <= 0) {
+            show(view, replaced)
+            return
+        }
+        place(view)
+        shown = view
+        val side = if (fromRight) 1f else -1f
+        view.translationX = side * width
+        // Whatever the new page needs to build happens now, not in the slide's first frame.
+        layoutNow()
+        val t = Transition(view, old, replaced)
+        transition = t
+        old.animate().translationX(-side * width).setDuration(PAGE_MS).setInterpolator(DecelerateInterpolator(1.6f)).start()
+        view.animate().translationX(0f).setDuration(PAGE_MS).setInterpolator(DecelerateInterpolator(1.6f))
+            .withEndAction { if (transition === t) finishTransition() }
+            .start()
+    }
+
+    private fun place(view: View) {
+        view.animate().cancel()
+        if (view.parent !== page) {
+            (view.parent as? ViewGroup)?.removeView(view)
+            page.addView(view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        }
+        view.translationX = 0f
+        view.visibility = VISIBLE
+    }
+
+    private fun finishTransition() {
+        val t = transition ?: return
+        transition = null
+        t.incoming.animate().cancel()
+        t.outgoing.animate().cancel()
+        t.incoming.translationX = 0f
+        t.outgoing.translationX = 0f
+        t.replaced(t.outgoing)
+    }
+
+    /** The page is back in place at once, if an action's swipe had slid it out. */
+    private fun endSlideOut() {
+        removeCallbacks(slideBack)
+        if (slidOut == 0) return
+        slidOut = 0
+        shown?.let {
+            it.animate().cancel()
+            it.translationX = 0f
+        }
+    }
+
+    /** Adds an overlay view: right above [above], else on top. */
     fun addOverlay(view: View, params: ViewGroup.LayoutParams, above: View?) {
         val i = if (above == null) -1 else indexOfChild(above) + 1
         addView(view, i, params)
@@ -153,12 +223,10 @@ internal class ShellGestureLayout(
         } else {
             val peek = sheets.peek
             val onPeek = peek.hits(x, y)
-            val handle = if (onPeek) null else sheets.handleAt(x, y)
-            val onPage = !onPeek && handle == null
+            val onPage = !onPeek
             TouchContext(
                 onPeek = onPeek,
                 peekSheet = peek.owner?.sheet?.edge,
-                onHandle = handle?.sheet?.edge,
                 canPull = if (onPage) sheets.pullable() else emptySet(),
                 pageClaims = onPage && claims(x, y),
                 pageExclusive = onPage && claimsExclusively(x, y),
@@ -167,19 +235,10 @@ internal class ShellGestureLayout(
         val route = arbiter.down(x, y, ev.eventTime, ctx)
         // A touch that may become a pull: build the sheet now, while the finger travels the slop.
         arbiter.pullCandidates.forEach { sheets.slotAt(it)?.prepare() }
-        when (route) {
-            Route.Peek -> sheets.peek.owner?.prepare()
-            is Route.Handle -> sheets.slotAt(route.edge)?.prepare()
-            else -> Unit
-        }
+        if (route == Route.Peek) sheets.peek.owner?.prepare()
         when (route) {
             Route.Page -> deliverTo(page, ev)
             Route.Sheet -> active?.view?.let { deliverTo(it, ev) }
-            is Route.Handle -> {
-                // The handle's content takes what it handles (a play button); a tap elsewhere opens.
-                val h = sheets.slotAt(route.edge)?.handleView
-                if (h != null && deliver(h, ev)) target = h
-            }
             Route.Peek -> sheets.peek.hold()
             is Route.DragSheet -> if (active?.beginDrag(y) != true) arbiter.abandon()
             Route.Scrim, Route.DragPeek, Route.Nobody -> Unit
@@ -259,10 +318,9 @@ internal class ShellGestureLayout(
                 cancelTarget()
                 if (onGesture(o.gesture)) slideOut(o.gesture)
             }
-            is Outcome.Tap -> when (val r = o.route) {
+            is Outcome.Tap -> when (o.route) {
                 Route.Scrim -> sheets.active?.close()
                 Route.Peek -> sheets.peek.openOwner()?.open()
-                is Route.Handle -> if (target == null) sheets.slotAt(r.edge)?.open()
                 else -> Unit
             }
         }
@@ -318,7 +376,8 @@ internal class ShellGestureLayout(
      * in front again, or by itself after [RETURN_AFTER_MS] if nothing took its place.
      */
     private fun slideOut(gesture: ShellGesture) {
-        val p = page.getChildAt(0) ?: return
+        finishTransition()
+        val p = shown ?: return
         slidOut = if (gesture == ShellGesture.SWIPE_LEFT) -1 else 1
         removeCallbacks(slideBack)
         p.animate().cancel()
@@ -332,7 +391,7 @@ internal class ShellGestureLayout(
         removeCallbacks(slideBack)
         if (slidOut == 0) return
         slidOut = 0
-        val p = page.getChildAt(0) ?: return
+        val p = shown ?: return
         p.animate().cancel()
         p.animate().translationX(0f).setDuration(SLIDE_MS).setInterpolator(DecelerateInterpolator()).start()
     }
@@ -352,6 +411,8 @@ internal class ShellGestureLayout(
         const val TAG = "SpritePal/Rear"
         const val INVALID_POINTER = -1
         const val SLIDE_MS = 180L
+        /** One page of the deck taking another's place. */
+        const val PAGE_MS = 260L
         /** How long the page stays away when nothing came up in its place. */
         const val RETURN_AFTER_MS = 1200L
     }

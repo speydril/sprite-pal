@@ -9,7 +9,6 @@ data class SetupStatus(
     val shizukuGranted: Boolean,
     /** Xiaomi's rear launcher is installed AND allowed to run (not moved aside). */
     val xiaomiRearAppPresent: Boolean,
-    val notificationsAllowed: Boolean,
     val batteryUnrestricted: Boolean,
     val rearDisplayPresent: Boolean,
     /**

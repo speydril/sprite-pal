@@ -43,9 +43,6 @@
     <string name="setup_shizuku_open">Open Shizuku</string>
     <string name="setup_allow">Allow</string>
 
-    <string name="setup_notifications_title">Notifications</string>
-    <string name="setup_notifications_body">Shows a small notice while the pet is on, with a quick Stop button.</string>
-
     <string name="setup_access_title">Notification access (optional)</string>
     <string name="setup_access_body">Lets the back screen show who just messaged you (app and sender only, never the message) and what music is playing, with its controls. The creature works fine without.</string>
     <string name="setup_access_detail">Turn on Sprite Pal in the list. If the switch is greyed out: App info, then the ⋮ menu, Allow restricted settings.</string>
@@ -124,7 +121,7 @@
     <string name="settings_info_notifications">Notifications</string>
     <string name="settings_info_notifications_body">Pull down from the top edge to see them: which app and who, never the message. A card peeks in when one arrives, and the creature looks up.</string>
     <string name="settings_info_music">Music</string>
-    <string name="settings_info_music_body">A now-playing pill above the bottom edge; tap it or pull up for the player, with cover, progress and controls.</string>
+    <string name="settings_info_music_body">The player gets a screen of its own: swipe left from the pet, swipe right to come back. Cover, progress and controls for whatever is playing.</string>
     <string name="settings_info_needs_access">Notifications and music need notification access.</string>
     <string name="settings_locked">Stay on when the phone is locked</string>
     <string name="settings_locked_body">Locking turns both screens off. With this on, the back screen is lit again a moment later.</string>
@@ -133,7 +130,7 @@
     <string name="dim_never">Never</string>
     <string name="dim_minutes">%1$d min</string>
     <string name="settings_gestures">Swipes on the back screen</string>
-    <string name="settings_gestures_body">A quick swipe across the back screen, starting away from the creature. A swipe on the creature is still a stroke.</string>
+    <string name="settings_gestures_body">A quick swipe moves between the screens on the back: the music player sits to the right of the pet. Where there is no screen that way, the swipe does what you choose here. A swipe on the creature is still a stroke.</string>
     <string name="gesture_swipe_left">Swipe left</string>
     <string name="gesture_swipe_right">Swipe right</string>
     <string name="gesture_nothing">Nothing</string>

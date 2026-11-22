@@ -4,14 +4,28 @@ import android.content.Context
 import android.view.View
 
 /**
- * A full-screen page shown on the rear display. Register one from `Application.onCreate` with
- * [RearRegistry.register]; [PanelConfig.pageId] picks which one is shown.
+ * A full-screen page of the rear display. Register one from `Application.onCreate` with
+ * [RearRegistry.register].
+ *
+ * The registered pages stand side by side, in the order they were registered: the deck. The one
+ * [PanelConfig.pageId] names is the home page, shown at the start; a swipe brings in the page
+ * next to the one showing (see [ShellGesture]), Back and a dimmed display go home again.
+ *
+ * The home page lives as long as the panel is up. While another page shows, its view stays in
+ * place but hidden (View.INVISIBLE), so it must stop animating while its view is not shown. Any
+ * other page is created when the user swipes to it and destroyed when it is left.
  *
  * Pages are created in the `:rear` process, on its main thread, by [RearActivity].
  */
 interface RearPage {
     /** Stable id: the key of this page's settings in [RearConfig.pages]. Never change it. */
     val id: String
+
+    /**
+     * Whether this page is in the deck under these panel settings (a player only while the user
+     * wants music on the panel at all). Not asked about the home page, which always shows.
+     */
+    fun inDeck(panel: PanelConfig): Boolean = true
 
     fun create(host: RearHost): RearPageInstance
 }
@@ -55,6 +69,13 @@ interface RearPageInstance {
     fun onCovered(covered: Boolean) {}
 
     /**
+     * Asked when the display dims for lack of touches while this page shows in place of the
+     * home page: true to stay (a player while music plays), false to give way to home. Also
+     * asked again on every change of the signals while dimmed.
+     */
+    val holdsDeck: Boolean get() = false
+
+    /**
      * True when a touch starting at ([x], [y]) in [view]'s coordinates belongs to the page, so
      * the shell must not treat it as one of its gestures (see [ShellGesture]); only a decisive
      * flick (twice as far, a quarter of a second, straighter) still is, so a page covered by
@@ -65,14 +86,14 @@ interface RearPageInstance {
 
     /**
      * True when a touch starting at ([x], [y]) is wholly the page's: neither a shell gesture nor
-     * a sheet pull, however decisive. For a modal panel of the page's own whose rows are flicked
-     * away; use it only while such a panel is up.
+     * a sheet pull, however decisive. For something dragged sideways on purpose (a progress bar
+     * that is scrubbed, rows that are flicked away); claim no more than that.
      */
     fun claimsTouchExclusively(x: Float, y: Float): Boolean = false
 
     /**
      * The user just made [gesture] on the page and it is running [actionId] (an available action;
-     * nothing is called for a gesture bound to nothing). The action itself runs in another
+     * nothing is called for a gesture bound to nothing, or one that moved along the deck). The action itself runs in another
      * process and may take a moment to show (a camera opening), so this is the page's chance to
      * acknowledge the swipe at once.
      */

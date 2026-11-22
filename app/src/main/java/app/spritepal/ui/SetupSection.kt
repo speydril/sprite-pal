@@ -33,7 +33,6 @@ import app.spritepal.rear.XiaomiRearAppState
 class SetupActions(
     val getShizuku: () -> Unit,
     val requestShizuku: () -> Unit,
-    val requestNotifications: () -> Unit,
     val openBatterySettings: () -> Unit,
     val moveXiaomiApp: (aside: Boolean) -> Unit,
     val openNotificationAccess: () -> Unit,
@@ -95,12 +94,6 @@ fun SetupCard(
                         body = stringResource(R.string.setup_back_body),
                     )
                     SetupItem.SHIZUKU -> ShizukuRow(status, actions)
-                    SetupItem.NOTIFICATIONS -> SetupRow(
-                        done = status.notificationsAllowed,
-                        title = stringResource(R.string.setup_notifications_title),
-                        body = stringResource(R.string.setup_notifications_body),
-                        action = stringResource(R.string.setup_allow) to actions.requestNotifications,
-                    )
                     // Autostart cannot be read, so its instruction and the button stay even
                     // once battery use is unrestricted.
                     SetupItem.BATTERY -> SetupRow(

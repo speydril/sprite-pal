@@ -14,7 +14,10 @@ import android.util.Log
 import android.view.Display
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import app.spritepal.rear.host.Dimmer
+import app.spritepal.rear.host.PageDeck
 import app.spritepal.rear.host.RearLaunchConfig
 import app.spritepal.rear.host.RearWindow
 import app.spritepal.rear.host.SheetLayer
@@ -23,8 +26,9 @@ import app.spritepal.rear.service.PanelService
 import app.spritepal.rear.service.PanelState
 
 /**
- * The rear display host: shows the registered [RearPage] that [PanelConfig.pageId] names, full
- * screen, wrapped in the shell's gesture layer, with the registered [RearSheet]s over it. Runs in its own ":rear" process (sharing a
+ * The rear display host: shows the registered [RearPage]s as a deck (the one [PanelConfig.pageId]
+ * names first, the others a swipe away), full screen, wrapped in the shell's gesture layer, with
+ * the registered [RearSheet]s over them. Runs in its own ":rear" process (sharing a
  * process with the front UI made the panel go dark when the app was backgrounded, per Magic
  * Rear). The shell starts it by this class name, which therefore never changes.
  *
@@ -37,9 +41,7 @@ class RearActivity : Activity() {
     private lateinit var sheets: SheetLayer
     private lateinit var dimmer: Dimmer
     private var started = false
-    private var covered = false
-    private var page: RearPageInstance? = null
-    private var pageId: String? = null
+    private lateinit var deck: PageDeck
     private var geometry: RearGeometry? = null
     private var config = RearConfig()
     private var configApplied = false
@@ -60,11 +62,14 @@ class RearActivity : Activity() {
     }
 
     private val sheetListener = object : SheetLayer.Listener {
-        override fun onCovered(covered: Boolean) {
-            this@RearActivity.covered = covered
-            page?.let { p -> runCatching { p.onCovered(covered) }.onFailure { Log.w(TAG, "page could not take covered", it) } }
-        }
+        override fun onCovered(covered: Boolean) = deck.onCovered(covered)
     }
+
+    /**
+     * Back (the system's band along the right edge) never closes the panel: there is nothing
+     * behind it to go back to. It leads to the home page. An open sheet takes Back first.
+     */
+    private val backCallback = OnBackInvokedCallback { deck.goHome(animated = true) }
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -81,15 +86,18 @@ class RearActivity : Activity() {
         RearWindow.setUp(this)
         RearWindow.applyDisplayPolicy(window, display)
         dimmer = Dimmer(window) { dim ->
-            page?.onDimmed(dim)
+            deck.onDimmed(dim)
             sheets.dimmed = dim
         }
         shell = ShellGestureLayout(
             this,
-            claims = { x, y -> page?.claimsTouch(x, y) == true },
-            claimsExclusively = { x, y -> page?.claimsTouchExclusively(x, y) == true },
+            claims = { x, y -> deck.current?.let { p -> runCatching { p.claimsTouch(x, y) }.getOrDefault(false) } == true },
+            claimsExclusively = { x, y -> deck.current?.let { p -> runCatching { p.claimsTouchExclusively(x, y) }.getOrDefault(false) } == true },
             onGesture = ::onShellGesture,
         )
+        deck = PageDeck(shell, host, RearKit.registry)
+        lastSignals?.let { deck.onSignals(it) }
+        onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, backCallback)
         sheets = SheetLayer(shell, host, sheetListener)
         shell.sheets = sheets
         setContentView(shell)
@@ -143,9 +151,9 @@ class RearActivity : Activity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        // Back as a key (older dispatch, adb): closes an open sheet first.
-        if (event.keyCode == KeyEvent.KEYCODE_BACK && sheets.active != null) {
-            if (event.action == KeyEvent.ACTION_UP) sheets.onBack()
+        // Back as a key (older dispatch, adb): closes an open sheet first, else leads home.
+        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+            if (event.action == KeyEvent.ACTION_UP && !sheets.onBack()) deck.goHome(animated = true)
             return true
         }
         return super.dispatchKeyEvent(event)
@@ -169,9 +177,9 @@ class RearActivity : Activity() {
         dimmer.release()
         runCatching { unregisterReceiver(receiver) }
         runCatching { getSystemService(DisplayManager::class.java)?.unregisterDisplayListener(displayListener) }
+        runCatching { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(backCallback) }
         sheets.destroy()
-        page?.onDestroy()
-        page = null
+        deck.destroy()
         super.onDestroy()
     }
 
@@ -183,38 +191,14 @@ class RearActivity : Activity() {
         Log.i(TAG, "config ($source) ${c.toJson()}")
         configApplied = true
         config = c
-        showPage(c)
+        deck.onConfig(c)
         onActivity()
     }
 
     private fun applySignals(s: RearSignals) {
         lastSignals = s
-        page?.let { p -> runCatching { p.onSignals(s) }.onFailure { Log.w(TAG, "page could not take signals", it) } }
+        deck.onSignals(s)
         sheets.onSignals(s)
-    }
-
-    /** Creates the page [c] names if it is not the one showing, then hands it its settings. */
-    private fun showPage(c: RearConfig) {
-        val wanted = RearKit.registry.pageFor(c.panel.pageId)
-        if (wanted == null) {
-            Log.w(TAG, "no page registered: showing nothing")
-            return
-        }
-        if (wanted.id != pageId) {
-            page?.onDestroy()
-            page = null
-            pageId = wanted.id
-            val created = runCatching { wanted.create(host) }
-                .onFailure { Log.e(TAG, "page ${wanted.id} could not be created", it) }
-                .getOrNull() ?: return
-            page = created
-            shell.show(created.view)
-            created.onGeometry(geometry)
-            if (dimmer.dimmed) created.onDimmed(true)
-            if (covered) runCatching { created.onCovered(true) }
-            lastSignals?.let { runCatching { created.onSignals(it) } }
-        }
-        page?.onConfig(c.pageConfig(wanted.id))
     }
 
     private fun readGeometry() {
@@ -223,13 +207,15 @@ class RearActivity : Activity() {
         geometry = if (d.displayId == Display.DEFAULT_DISPLAY) null else RearGeometry.read(d)
         Log.i(TAG, "display ${d.displayId} geometry $geometry")
         shell.setGeometry(geometry)
-        page?.onGeometry(geometry)
+        deck.onGeometry(geometry)
         sheets.onGeometry(geometry)
     }
 
     private fun onActivity() = dimmer.onActivity(config.panel.dimAfterMinutes)
 
+    /** A swipe moves along the deck; at its end it runs the action bound to it. True for an action. */
     private fun onShellGesture(gesture: ShellGesture): Boolean {
+        if (deck.step(gesture)) return false
         val registry = RearKit.registry
         val available = { id: String -> registry.action(id)?.let { a -> runCatching { a.isAvailable(this) }.getOrDefault(false) } == true }
         val actionId = config.panel.actionFor(gesture, available)
@@ -240,7 +226,7 @@ class RearActivity : Activity() {
             else -> {
                 Log.i(TAG, "gesture $gesture -> $actionId")
                 // At once, in this process: the action takes a moment to show (a camera opening).
-                page?.let { p -> runCatching { p.onGestureAction(gesture, actionId) }.onFailure { Log.w(TAG, "page feedback failed", it) } }
+                deck.current?.let { p -> runCatching { p.onGestureAction(gesture, actionId) }.onFailure { Log.w(TAG, "page feedback failed", it) } }
                 requestAction(actionId)
                 true
             }

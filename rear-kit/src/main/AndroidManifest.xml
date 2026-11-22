@@ -5,7 +5,9 @@
 
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- No POST_NOTIFICATIONS, on purpose: the foreground service needs a notification to
+         exist, but nobody needs to see it. Without the permission Android keeps it out of the
+         status bar and the shade (the app still shows under "active apps"). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Package visibility: Shizuku (setup state), Xiaomi's rear launcher (present/moved aside) and

@@ -4,19 +4,15 @@ import app.spritepal.rear.RearMedia
 import kotlin.math.abs
 
 /**
- * What the music layer shows, from the latest [RearMedia]: whether the now-playing pill is up
- * (while playing, and for [LINGER_MS] after a pause; not for a session that was already paused
- * when first heard of), what play/pause shows right after a tap (the tap's result, until the
- * player confirms or [PENDING_MS] passes), and where the progress is after a scrub (the chosen
- * position, until the player reports one near it or [PENDING_MS] passes). Pure: two clocks come
- * in as arguments, uptime for timers and elapsedRealtime for playback positions.
+ * What the player shows, from the latest [RearMedia]: what play/pause shows right after a tap
+ * (the tap's result, until the player confirms or [PENDING_MS] passes), and where the progress
+ * is after a scrub (the chosen position, until the player reports one near it or [PENDING_MS]
+ * passes). Pure: two clocks come in as arguments, uptime for timers and elapsedRealtime for
+ * playback positions.
  */
 internal class NowPlaying {
     var media: RearMedia? = null
         private set
-
-    private var wasPlaying = false
-    private var pausedAt = NEVER
 
     private var pendingPlaying: Boolean? = null
     private var pendingPlayingUntil = 0L
@@ -24,24 +20,11 @@ internal class NowPlaying {
     private var pendingSeekMs = -1L
     private var pendingSeekAt = 0L
 
-    fun update(m: RearMedia?, uptimeMs: Long, elapsedMs: Long) {
+    fun update(m: RearMedia?, elapsedMs: Long) {
         media = m
-        val playing = m?.playing == true
-        if (wasPlaying && !playing) pausedAt = uptimeMs
-        if (playing || m == null) pausedAt = NEVER
-        wasPlaying = playing
         if (pendingPlaying != null && (m == null || m.playing == pendingPlaying)) pendingPlaying = null
         if (pendingSeekMs >= 0 && (m == null || (m.hasPosition && abs(m.positionAt(elapsedMs) - pendingSeekMs) < SEEK_MATCH_MS))) pendingSeekMs = -1L
     }
-
-    /** Whether the pill shows at [uptimeMs]. */
-    fun pillShown(uptimeMs: Long): Boolean {
-        val m = media ?: return false
-        return m.playing || pendingPlaying == true || (pausedAt != NEVER && uptimeMs - pausedAt < LINGER_MS)
-    }
-
-    /** When the pill should next be looked at again (it lingers after a pause); null: no need. */
-    fun pillRecheckAt(): Long? = if (pausedAt != NEVER && media != null) pausedAt + LINGER_MS else null
 
     /** Whether play/pause shows "playing" (so offers pause) at [uptimeMs]. */
     fun displayedPlaying(uptimeMs: Long): Boolean =
@@ -76,10 +59,8 @@ internal class NowPlaying {
     }
 
     companion object {
-        const val LINGER_MS = 90_000L
         const val PENDING_MS = 2_500L
         const val SEEK_MATCH_MS = 2_000L
-        private const val NEVER = Long.MIN_VALUE
     }
 }
 

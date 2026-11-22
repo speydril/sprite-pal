@@ -176,7 +176,7 @@ fun shizukuStep(s: SetupStatus): ShizukuStep = when {
  * background), then the nice-to-have.
  */
 enum class SetupItem {
-    BACK_SCREEN, SHIZUKU, XIAOMI_APP, BATTERY, NOTIFICATIONS,
+    BACK_SCREEN, SHIZUKU, XIAOMI_APP, BATTERY,
     /** Optional: only notifications and music on the back screen need it. */
     NOTIFICATION_ACCESS;
 
@@ -187,7 +187,6 @@ enum class SetupItem {
 fun isDone(item: SetupItem, s: SetupStatus): Boolean = when (item) {
     SetupItem.BACK_SCREEN -> s.rearDisplayPresent
     SetupItem.SHIZUKU -> shizukuStep(s) == ShizukuStep.READY
-    SetupItem.NOTIFICATIONS -> s.notificationsAllowed
     SetupItem.BATTERY -> s.batteryUnrestricted
     SetupItem.XIAOMI_APP -> s.xiaomiRearApp != XiaomiRearAppState.ACTIVE
     SetupItem.NOTIFICATION_ACCESS -> s.notificationAccess

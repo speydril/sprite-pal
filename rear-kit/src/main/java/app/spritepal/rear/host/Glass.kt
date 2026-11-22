@@ -24,7 +24,7 @@ import kotlin.math.roundToInt
  *  - PageFrame holds the page. Under an open sheet it frosts the whole page (blur and dim on its
  *    own RenderNode, eased in with the sheet's progress); while a GlassFrame is up it records the
  *    page into a RenderNode the frames can draw again, blurred, behind themselves.
- *  - GlassFrame is a small frosted pane over the sharp page (the peek card, a handle): the page
+ *  - GlassFrame is a small frosted pane over the sharp page (the peek card): the page
  *    behind just its own bounds, blurred and darkened, a veil and a hairline edge.
  * Neither does anything while nothing is covered and no frame is up: no effect on the page, no
  * extra recording.
@@ -121,7 +121,7 @@ internal class PageFrame(context: Context) : FrameLayout(context) {
 /**
  * A frosted pane over the sharp page: the page behind its bounds blurred and darkened
  * ([frostEffect]), [RearGlass.VEIL] over it, a hairline edge, rounded by [cornerRadius]. Its
- * children (a sheet's peek or handle content) draw on top.
+ * children (a sheet's peek content) draw on top.
  */
 @SuppressLint("ViewConstructor")
 internal class GlassFrame(context: Context, private val page: PageFrame) : FrameLayout(context) {
@@ -133,16 +133,6 @@ internal class GlassFrame(context: Context, private val page: PageFrame) : Frame
             invalidate()
         }
 
-    /** Fully rounded ends (a pill), whatever its height; else [cornerRadius]. */
-    var pill = false
-        set(v) {
-            if (v == field) return
-            field = v
-            invalidateOutline()
-            invalidate()
-        }
-
-    private val radius: Float get() = if (pill) height / 2f else cornerRadius
 
     var blurPx = 0f
         set(v) {
@@ -165,7 +155,7 @@ internal class GlassFrame(context: Context, private val page: PageFrame) : Frame
         setWillNotDraw(false)
         outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
-                outline.setRoundRect(0, 0, view.width, view.height, radius)
+                outline.setRoundRect(0, 0, view.width, view.height, cornerRadius)
             }
         }
         clipToOutline = true
@@ -174,11 +164,6 @@ internal class GlassFrame(context: Context, private val page: PageFrame) : Frame
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         page.attach(this)
-    }
-
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        if (pill) invalidateOutline()
     }
 
     override fun onDetachedFromWindow() {
@@ -197,7 +182,7 @@ internal class GlassFrame(context: Context, private val page: PageFrame) : Frame
                 edge.shader = LinearGradient(0f, 0f, 0f, h.toFloat(), RearGlass.HAIRLINE_TOP, RearGlass.HAIRLINE_BOTTOM, Shader.TileMode.CLAMP)
             }
             val i = edge.strokeWidth / 2f
-            val r = max(0f, radius - i)
+            val r = max(0f, cornerRadius - i)
             canvas.drawRoundRect(i, i, w - i, h - i, r, r, edge)
         }
         super.dispatchDraw(canvas)

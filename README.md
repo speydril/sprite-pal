@@ -23,12 +23,12 @@ been checked on real hardware.
 | Leave it alone, lay the phone rear-down, or it's 23:00–07:00 | Curls up and sleeps; a tap wakes it |
 | A message arrives | It looks up with a hop and a "!", and a frosted card peeks in under the top edge for a few seconds: the app's icon, the app and the sender. Several at once become one card ("3 new"). Tap the card for the list, flick it up to put it away. Asleep at night the creature only turns over |
 | Pull down from the top edge | The notification list slides down over the frosted, dimmed scene, following your finger: each notification's app, sender and how long ago, newest first. Swipe one sideways to dismiss it, on the phone too (ones the phone won't let you clear show a pin and stay); **Clear** dismisses all that can go. Drag it back up, tap beside it or press Back to close it; it also closes by itself after 20 s |
-| Play music | It sways and hums a note now and then; a frosted now-playing pill (cover, title, play/pause) sits just above the bottom edge while it plays and for a while after a pause |
-| Pull up from the lower part, or tap the pill | The player slides up: cover art, title and artist, the progress with times (drag or tap the bar to jump, where the player allows it), previous / play-pause / next. Drag it down or tap beside it to close |
+| Play music | It sways and hums a note now and then |
+| Swipe left on the back screen (a quick flick) | The music player slides in, a screen of its own: cover art, title and artist, the progress with times (drag or tap the bar to jump, where the player allows it), previous / play-pause / next; "Nothing playing" otherwise. Swipe right or press Back to return to the creature. It stays up while music plays; once the screen has dimmed with nothing playing, the creature is back by itself |
 
-The back screen has two layers. The creature's world is pixel art, and the time and date sit in
-its sky (24- or 12-hour, as the phone is set). Over it, notifications and music live in a
-separate, crisp layer with real fonts, in frosted glass: what is behind is blurred and dimmed, so
+The back screen is a row of screens. The creature's world is pixel art, and the time and date sit
+in its sky (24- or 12-hour, as the phone is set); the music player is the screen to its right,
+with real fonts. Over either, notifications slide down in a separate, crisp layer of frosted glass: what is behind is blurred and dimmed, so
 it reads in a bright snow scene at noon as in a dark cave at night, with corners matched to the
 screen's own. That layer costs nothing while it is hidden. Notifications show **only which app
 and who** (the notification's title, which for a chat is the sender), never the message, on the
@@ -86,7 +86,8 @@ With more than one device attached, pick one: `adb -s <serial> install …`.
    within a minute of Shizuku running (Sprite Pal asks the Shizuku app for it, no need to open
    either app again), but it won't light a dark rear screen on its own.
 2. Open Sprite Pal and work down the setup list: allow it in Shizuku ("Allow all the time"),
-   allow notifications (the "pet is on" notification is what keeps the app alive).
+   (Sprite Pal shows no notification of its own: it does not ask for the permission, so the
+   one Android requires of an app that keeps running stays out of the status bar.)
 3. In the system's app settings for Sprite Pal, set battery to **No restrictions** and turn on
    **Autostart**. Without Autostart HyperOS refuses to restart the app after an update or a reboot
    (`process is not permitted to auto start`).
@@ -147,10 +148,9 @@ Not yet tried on the phone:
    5. Have someone message you: the card peeks in (frosted, the creature visible and saying "!"
       below it), goes after about 4 s; tap one to open the list; flick one up. Several at once
       should become one "N new" card.
-   6. Play music in a real player: the pill appears above the bottom edge. Tap it; also pull up
-      from just above the bottom edge beside the creature (the strip the phone keeps is about
-      the bottom 97 px: start above it). Try play/pause, next, previous and dragging the bar,
-      and watch the progress move on.
+   6. Play music in a real player, then flick left on the back screen: the player slides in.
+      Try play/pause, next, previous and dragging the bar, and watch the progress move on.
+      Flick right (or Back) for the creature again; a second flick right is the camera.
    7. With every sheet closed, flick right across the creature: the camera should still open.
       With a sheet open, the same flick must do nothing.
    8. Look at the frosted layer in daylight over a bright scene and at night over a dark one:
@@ -183,7 +183,7 @@ Turning around uses the `back/` image; facing the other way is a mirror.
 | `stage/` | Pure Kotlin. Draws the whole low-resolution scene into a pixel array: sky, ground, creature, particles, the clock. `./gradlew :stage:test` writes snapshot PNGs to `stage/build/snapshots/`. |
 | `rear-kit/` | Getting onto the rear display and staying there, knowing nothing about pets: Shizuku shell service, watchdog, lock relight, tile, boot receiver, the host activity, signals, the gesture arbitration and the frosted glass. `RearController` is the one entry point; `RearPage`, `RearSheet` and `RearAction` are how features plug in. |
 | `feature-pet/` | The creature as a rear page: `PetPage`, `PetView` (frame loop, touch, sensors), the sprite catalog, and the task that packs sprites into the APK. |
-| `feature-glance/` | Notifications and music as rear sheets, in Compose: the pull-down list and its peek card, the now-playing pill and the pull-up player. |
+| `feature-glance/` | Notifications and music in Compose: the pull-down list and its peek card (a rear sheet), and the music player (a rear page, a swipe away from the creature). |
 | `app/` | `SpritePalApplication` (registers pages, sheets and actions) and the front-screen app. |
 
 `docs/ARCHITECTURE.md` has the process model, the settings document, the gesture map, and how to

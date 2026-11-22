@@ -9,5 +9,6 @@
     <string name="glance_pause">Pause</string>
     <string name="glance_next">Next</string>
     <string name="glance_previous">Previous</string>
+    <string name="glance_nothing_playing">Nothing playing</string>
     <string name="glance_cannot_clear">Can\'t be cleared</string>
 </resources>

@@ -8,7 +8,7 @@ enum class SheetEdge { TOP, BOTTOM }
 
 /**
  * A native layer that slides over the current page from one edge and follows the finger: a
- * notification shade from the top, a music player from the bottom. The third extension point
+ * notification shade from the top, say. The third extension point
  * beside [RearPage] and [RearAction]; register one from `Application.onCreate` with
  * [RearRegistry.register]. At most one sheet per edge.
  *
@@ -42,8 +42,8 @@ interface RearSheet {
  */
 interface RearSheetInstance {
     /**
-     * Whether a pull from the sheet's edge opens it now (the music sheet has nothing to open
-     * without a media session). Read when a touch starts and on [RearSheetHost.open].
+     * Whether a pull from the sheet's edge opens it now (a sheet with nothing to show stays
+     * shut). Read when a touch starts and on [RearSheetHost.open].
      */
     val canOpen: Boolean get() = true
 
@@ -78,13 +78,6 @@ interface RearSheetInstance {
      */
     fun canScrollTowardEdge(): Boolean = false
 
-    /**
-     * A small control shown at the sheet's edge while it is closed, when [RearSheetHost.setHandleShown]
-     * says so (a now-playing pill): a tap or a drag away from the edge opens the sheet. Built
-     * each time it appears, dropped when it hides; its frosted frame is the host's. Null: none.
-     */
-    fun createHandleView(context: Context): View? = null
-
     /** The peek this sheet posted ([RearSheetHost.peek]) is gone (timed out, dismissed or opened). */
     fun onPeekGone() {}
 
@@ -93,7 +86,7 @@ interface RearSheetInstance {
 
 /** What the host offers a sheet: everything a page gets, and control over the sheet itself. */
 interface RearSheetHost : RearHost {
-    /** Open the sheet, animated (from its handle or its peek, say). Ignored when it cannot open. */
+    /** Open the sheet, animated (from its peek, say). Ignored when it cannot open. */
     fun open()
 
     /** Close it, animated. */
@@ -101,12 +94,6 @@ interface RearSheetHost : RearHost {
 
     /** Whether the sheet is open or on its way (its content view exists). */
     val isOpen: Boolean
-
-    /**
-     * Show or hide the sheet's handle ([RearSheetInstance.createHandleView]) while it is closed.
-     * Cheap to call with the same value again.
-     */
-    fun setHandleShown(shown: Boolean)
 
     /**
      * Show a small frosted card under the top edge, right of the lens column, for [durationMs]

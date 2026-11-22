@@ -134,58 +134,43 @@ class NowPlayingTest {
         durationMs = 200_000, positionMs = 10_000, speed = 1f, positionUpdatedAt = 50_000, canSeek = true,
     )
 
-    @Test fun `the pill shows while playing and for a while after a pause, not for one already paused`() {
-        val n = NowPlaying()
-        n.update(song.copy(playing = false, speed = 0f), 0, 0)
-        assertFalse(n.pillShown(0))
-        n.update(song, 1_000, 0)
-        assertTrue(n.pillShown(1_000))
-        n.update(song.copy(playing = false, speed = 0f), 2_000, 0)
-        assertTrue(n.pillShown(2_000 + NowPlaying.LINGER_MS - 1))
-        assertEquals(2_000 + NowPlaying.LINGER_MS, n.pillRecheckAt())
-        assertFalse(n.pillShown(2_000 + NowPlaying.LINGER_MS))
-        n.update(null, 3_000, 0)
-        assertFalse(n.pillShown(3_000))
-        assertNull(n.pillRecheckAt())
-    }
-
     @Test fun `play-pause shows its result at once and waits for the player, then the truth`() {
         val n = NowPlaying()
-        n.update(song, 0, 0)
+        n.update(song, 0)
         assertTrue(n.tapPlayPause(100))
         assertFalse("shows paused before the player says so", n.displayedPlaying(200))
         assertTrue("the player never confirmed", n.displayedPlaying(100 + NowPlaying.PENDING_MS))
         n.tapPlayPause(5_000)
-        n.update(song.copy(playing = false, speed = 0f), 5_100, 0)
+        n.update(song.copy(playing = false, speed = 0f), 0)
         assertFalse(n.displayedPlaying(5_200 + NowPlaying.PENDING_MS))
-        assertFalse(NowPlaying().apply { update(song.copy(canPlayPause = false), 0, 0) }.tapPlayPause(1))
+        assertFalse(NowPlaying().apply { update(song.copy(canPlayPause = false), 0) }.tapPlayPause(1))
     }
 
     @Test fun `the position moves on by itself while playing and stands while paused`() {
         val n = NowPlaying()
-        n.update(song, 0, 50_000)
+        n.update(song, 50_000)
         assertEquals(10_000L, n.position(50_000))
         assertEquals(15_000L, n.position(55_000))
-        n.update(song.copy(playing = false, speed = 0f, positionMs = 15_000, positionUpdatedAt = 55_000), 0, 55_000)
+        n.update(song.copy(playing = false, speed = 0f, positionMs = 15_000, positionUpdatedAt = 55_000), 55_000)
         assertEquals(15_000L, n.position(90_000))
     }
 
     @Test fun `a scrub shows its position until the player reports one near it, or a while passes`() {
         val n = NowPlaying()
-        n.update(song, 0, 50_000)
+        n.update(song, 50_000)
         assertTrue(n.seek(120_000, 51_000))
         assertEquals(120_000L, n.position(51_000))
         assertEquals("moves on from there", 121_000L, n.position(52_000))
-        n.update(song.copy(positionMs = 120_500, positionUpdatedAt = 52_000), 0, 52_000)
+        n.update(song.copy(positionMs = 120_500, positionUpdatedAt = 52_000), 52_000)
         assertEquals(121_500L, n.position(53_000))
         n.seek(500_000, 60_000)
         assertEquals("kept within the track", 200_000L, n.position(60_000))
-        assertEquals("the player ignored it", song.positionAt(60_000 + NowPlaying.PENDING_MS), NowPlaying().apply { update(song, 0, 0); seek(1, 60_000) }.position(60_000 + NowPlaying.PENDING_MS))
+        assertEquals("the player ignored it", song.positionAt(60_000 + NowPlaying.PENDING_MS), NowPlaying().apply { update(song, 0); seek(1, 60_000) }.position(60_000 + NowPlaying.PENDING_MS))
     }
 
     @Test fun `no seeking where the player cannot, or the length is unknown`() {
-        assertFalse(NowPlaying().apply { update(song.copy(canSeek = false), 0, 0) }.seek(1, 0))
-        assertFalse(NowPlaying().apply { update(song.copy(durationMs = 0), 0, 0) }.seek(1, 0))
+        assertFalse(NowPlaying().apply { update(song.copy(canSeek = false), 0) }.seek(1, 0))
+        assertFalse(NowPlaying().apply { update(song.copy(durationMs = 0), 0) }.seek(1, 0))
         assertFalse(NowPlaying().seek(1, 0))
     }
 }

@@ -1,6 +1,5 @@
 package app.spritepal.feature.glance.music
 
-import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -9,56 +8,56 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import app.spritepal.feature.glance.ui.glanceView
+import androidx.compose.ui.geometry.Rect
+import app.spritepal.feature.glance.compose.HostedComposeView
+import app.spritepal.feature.glance.ui.GlanceSurface
+import app.spritepal.feature.glance.ui.glanceEnv
 import app.spritepal.rear.MediaActions
 import app.spritepal.rear.RearGeometry
+import app.spritepal.rear.RearHost
 import app.spritepal.rear.RearMedia
-import app.spritepal.rear.RearSheetHost
-import app.spritepal.rear.RearSheetInstance
+import app.spritepal.rear.RearPageInstance
 import app.spritepal.rear.RearSignals
 
 /**
- * The player as a live sheet, with the now-playing pill as its handle. Openable while a media
- * session exists; the pill shows while playing and for a while after a pause ([NowPlaying]).
+ * The player as a live page: what is playing and its controls, or that nothing is. It stays up
+ * on a dimmed display while music plays, and gives way to the home page otherwise.
  */
-internal class MusicInstance(private val host: RearSheetHost) : RearSheetInstance, MusicUi {
+internal class MusicPageInstance(private val host: RearHost) : RearPageInstance, MusicUi {
     private val model = NowPlaying()
     private val handler = Handler(Looper.getMainLooper())
-    private val recheck = Runnable { updateHandle() }
     private val settle = Runnable { version++ }
-    private var geometry: RearGeometry? = null
+    private var env by mutableStateOf(glanceEnv(host.context, null))
+    private var bar: Rect? = null
 
     override var media: RearMedia? by mutableStateOf(null)
         private set
     override var version: Int by mutableIntStateOf(0)
         private set
 
-    override val canOpen: Boolean get() = model.media != null
+    override val view: View = HostedComposeView(host.context) { GlanceSurface(env) { MusicScreen(this) } }
 
     override fun onGeometry(geometry: RearGeometry?) {
-        this.geometry = geometry
+        env = glanceEnv(host.context, geometry)
     }
 
     override fun onSignals(signals: RearSignals) {
         val m = signals.media
-        model.update(m, SystemClock.uptimeMillis(), SystemClock.elapsedRealtime())
+        model.update(m, SystemClock.elapsedRealtime())
         if (m?.artwork?.version != media?.artwork?.version && m?.artwork == null) ArtworkCache.clear()
         media = m
         version++
-        updateHandle()
-        if (m == null && host.isOpen) host.close()
     }
 
-    private fun updateHandle() {
-        val now = SystemClock.uptimeMillis()
-        host.setHandleShown(model.pillShown(now))
-        handler.removeCallbacks(recheck)
-        model.pillRecheckAt()?.let { at -> if (at > now) handler.postDelayed(recheck, at - now + 1) }
+    override val holdsDeck: Boolean get() = media?.playing == true
+
+    /** A drag along the progress bar scrubs: never a swipe to the next page. */
+    override fun claimsTouchExclusively(x: Float, y: Float): Boolean =
+        media?.canSeek == true && bar?.contains(androidx.compose.ui.geometry.Offset(x, y)) == true
+
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
     }
-
-    override fun createView(context: Context): View = glanceView(context, geometry) { MusicPanel(this) }
-
-    override fun createHandleView(context: Context): View = glanceView(context, geometry) { PillContent(this) }
 
     // ---- MusicUi
 
@@ -86,10 +85,8 @@ internal class MusicInstance(private val host: RearSheetHost) : RearSheetInstanc
         bump()
     }
 
-    override fun open() = host.open()
-
-    override fun onDestroy() {
-        handler.removeCallbacksAndMessages(null)
+    override fun onBarBounds(bounds: Rect?) {
+        bar = bounds
     }
 
     /** Shows a tap's result now, and the truth again if the player never confirms it. */
@@ -97,6 +94,5 @@ internal class MusicInstance(private val host: RearSheetHost) : RearSheetInstanc
         version++
         handler.removeCallbacks(settle)
         handler.postDelayed(settle, NowPlaying.PENDING_MS + 50)
-        updateHandle()
     }
 }

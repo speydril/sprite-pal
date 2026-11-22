@@ -64,8 +64,6 @@ internal object GlanceType {
     val trackTitle = base.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, lineHeight = 21.sp)
     val trackArtist = base.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium, color = GlanceColors.secondary, lineHeight = 18.sp)
     val time = base.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = GlanceColors.secondary, fontFeatureSettings = "tnum", lineHeight = 14.sp)
-    val pillTitle = base.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, lineHeight = 16.sp)
-    val pillArtist = base.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = GlanceColors.secondary, lineHeight = 14.sp)
     val footnote = base.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = GlanceColors.disabled, lineHeight = 14.sp)
 }
 

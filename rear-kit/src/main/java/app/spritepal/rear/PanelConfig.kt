@@ -2,7 +2,13 @@ package app.spritepal.rear
 
 import org.json.JSONObject
 
-/** A gesture the rear display shell recognises by itself, outside what pages claim. */
+/**
+ * A gesture the rear display shell recognises by itself, outside what pages claim.
+ *
+ * A swipe first moves along the deck of pages (see [RearPage]): the page follows the finger, so
+ * [SWIPE_LEFT] brings in the page to the right and [SWIPE_RIGHT] the one to the left. Only where
+ * no page lies that way does the swipe run the action bound to it here.
+ */
 enum class ShellGesture(
     /** Its key in the stored settings. Never change it. */
     val key: String,
@@ -12,7 +18,7 @@ enum class ShellGesture(
      */
     val defaultActionId: String? = null,
 ) {
-    /** Opens the camera by default, as on Xiaomi's own rear screen. */
+    /** The finger moves left. Nothing by default: from the home page it brings in the next page. */
     SWIPE_LEFT("swipeLeft"),
     // The finger moves right, bringing in what is "to the left": where Xiaomi's own rear screen
     // keeps its camera. On the phone the owner's habitual camera swipe arrived as this one.
@@ -25,7 +31,7 @@ enum class ShellGesture(
  * out-of-range values are clamped on read.
  */
 data class PanelConfig(
-    /** The [RearPage.id] to show; blank or unknown = the first registered page. */
+    /** The [RearPage.id] of the home page; blank or unknown = the first registered page. */
     val pageId: String = "",
     /** Dim the rear screen after this many minutes without a touch, 0..[MAX_DIM_MINUTES]. 0 = never. */
     val dimAfterMinutes: Int = 5,

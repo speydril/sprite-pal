@@ -21,7 +21,7 @@ both; only `:app` puts them side by side.
 | `:stage` | `app.spritepal.stage` | Pure Kotlin. Draws the scene into a pixel array; biomes; the HUD (the pixel font and the clock) and its layout. |
 | `:rear-kit` | `app.spritepal.rear` | Android library. Everything about living on the rear display: host activity, watchdog, shell, signals, and the three extension points (pages, sheets, actions) with the gesture arbitration and the glass they share. Knows nothing about what is shown there. |
 | `:feature-pet` | `app.spritepal.feature.pet` | Android library. The creature as a rear page: `PetPage`, `PetView`, sprites, `PetConfig`, its reactions to signals, and the Gradle task that packs sprite images into its assets. |
-| `:feature-glance` | `app.spritepal.feature.glance` | Android library (Compose). The glance layer as rear sheets: `NotificationShade` (pull-down list, peek card on arrival) and `MusicPlayer` (now-playing pill, pull-up player). |
+| `:feature-glance` | `app.spritepal.feature.glance` | Android library (Compose). The glance layer: `NotificationShade` (a sheet: pull-down list, peek card on arrival) and `MusicPage` (a page of the deck: the player, one swipe from the home page). |
 | `:app` | `app.spritepal` | The composition root (`SpritePalApplication`) and the front-screen settings UI. |
 
 Rules: `:rear-kit` depends on no other module of this project. `:feature-glance` depends on the
@@ -106,8 +106,8 @@ that display, start on the front and `am display move-stack`; then `input -d <id
 KEYCODE_WAKEUP`. Nothing else ever wakes a display, except the lock relight below.
 
 **Showing.** `RearActivity` picks its document (launch extra, else what this process last showed,
-else the saved one), creates the page `PanelConfig.pageId` names (default: the first registered),
-puts its view in `ShellGestureLayout` and creates every registered sheet's instance (see
+else the saved one), creates the home page `PanelConfig.pageId` names (default: the first registered; the other
+pages of the deck are created when swiped to), puts its view in `ShellGestureLayout` and creates every registered sheet's instance (see
 [Sheets](#sheets)). Window: show-when-locked, cutout mode always, bars
 hidden, keep-screen-on only while on the rear display, MIUI double-tap opt-out. Any touch undims;
 `Dimmer` dims after `dimAfterMinutes`.
@@ -128,9 +128,16 @@ is under [Sheets](#gesture-map). Page touches may become a shell swipe: `SwipeRe
 thresholds in `SwipeThresholds`) recognises a quick horizontal swipe that starts outside the Back
 band and the bottom strip. Where the page claims the touch (`claimsTouch`), only a decisive flick
 counts (so a big creature does not swallow the swipes); where it claims it exclusively
-(`claimsTouchExclusively`, for a modal panel of a page's own), nothing does. Touches on a sheet,
-beside an open sheet, on the peek card or on a handle never become a swipe. The page gets
-`ACTION_CANCEL`; `PanelConfig.actionFor` gives the
+(`claimsTouchExclusively`, for something dragged sideways on purpose: the player's progress bar),
+nothing does. Touches on a sheet, beside an open sheet or on the peek card never become a swipe.
+The page gets `ACTION_CANCEL`. A swipe first moves along the **deck**: the registered pages stand
+side by side in registration order (`host/Deck.kt`, pure; `host/PageDeck.kt` owns the live
+pages), the page follows the finger, so a swipe left slides in the page to the right. The home
+page (`PanelConfig.pageId`, default the first registered) lives as long as the panel and is only
+hidden (`View.INVISIBLE`) while another shows; any other page is created when swiped to and
+destroyed once it has slid away. Back leads home, and so does a dimmed display unless the page
+showing says it is still worth a look (`holdsDeck`: the player while music plays). Only where no
+page lies in the swipe's direction does it run an action: `PanelConfig.actionFor` gives the
 action for the gesture (the user's choice, or the default). If that action is available, the
 page's `onGestureAction(gesture, actionId)` runs at once in `:rear` (the creature looks toward the
 swipe and hops: the camera takes a moment to appear) and the action is requested from the main
@@ -270,9 +277,9 @@ the rounded corner) and draws it into the world before the sleep dimming, in the
 with a clock draws once a minute. Notifications and music themselves are not drawn in the world:
 they belong to the glance layer (below).
 
-**In the glance layer.** `:feature-glance` reads the same signals in its two sheets: the shade
-lists the notifications and peeks for fresh ones (its own `FreshNotifications`), the player and
-its pill follow `media`. See [Sheets](#sheets).
+**In the glance layer.** `:feature-glance` reads the same signals: the shade (a sheet) lists the
+notifications and peeks for fresh ones (its own `FreshNotifications`), the player (a page of the
+deck) follows `media`. See [Sheets](#sheets).
 
 To try signals from a computer (debug builds):
 
@@ -316,8 +323,7 @@ interface RearSheetHost : RearHost {
 
 Registered like pages (`RearRegistry.register(sheet)`), at most one per edge, lower-case ids.
 The instances live as long as the page and get every signal (to know `canOpen`, to peek); a
-sheet's **view exists only while it is open or moving**, its handle only while shown, a peek
-only for its few seconds. Closed and hidden, a sheet is its instance and nothing else: no view,
+sheet's **view exists only while it is open or moving**, a peek only for its few seconds. Closed and hidden, a sheet is its instance and nothing else: no view,
 no composition, no frame callback, no timer.
 
 **What the host does** (`host/SheetLayer`, `host/ShellGestureLayout`):
@@ -340,9 +346,9 @@ no composition, no frame callback, no timer.
   the display dimming, or the activity stopping / the display going off (at once);
 - tells the page `onCovered(true)` as a sheet starts to open and `false` once it is closed; the
   page gets no touches meanwhile (the creature freezes its frame: nobody sees it under the frost);
-- hides handles and puts the peek away while a sheet is open; at most one sheet open at a time;
+- puts the peek away while a sheet is open; at most one sheet open at a time;
 - builds a sheet's view already on touch-down when that touch could become its pull (top band,
-  lower part, its handle, the peek), so building it happens while the finger travels the slop;
+  lower part, the peek), so building it happens while the finger travels the slop;
   dropped again if no pull comes.
 
 **The peek** is a small frosted card under the top edge, in the free column, for `durationMs`
@@ -352,28 +358,21 @@ updates the content itself (the shade coalesces arrivals into "3 new"). Never ov
 moving sheet; not while the display is dimmed (at 2 % brightness nobody would see it and it would
 only cost; the creature's "!" still fires); not while the display is off.
 
-**Handles** sit in a frosted pill at the sheet's edge, at the right end of the free column; a
-bottom handle just above the system's strip (touches starting in the strip never reach the app).
-A tap that the handle's content does not take itself (the pill's play button takes its own)
-opens the sheet; a drag away from the edge pulls it open.
-
 **Glass.** `RearGlass` is the material, shared by host and sheets: what is behind is blurred and
 darkened (colour kept lively), a faint white veil, a hairline brighter at the top; radii follow
 the display's own corner radius (a pane: the display's radius less the gutter, as concentric
 corners do; a card about 60 % of that). Under a sheet the whole page is frosted, and the sheet's
-cards add only the veil and the hairline. The peek and the handles float over the *sharp* page:
-each is a `GlassFrame`, which draws the page behind just its own bounds, blurred, from a
+cards add only the veil and the hairline. The peek floats over the *sharp* page: it is a
+`GlassFrame`, which draws the page behind just its own bounds, blurred, from a
 `RenderNode` that `PageFrame` records the page into, only while a frame is up (and re-records a
 frame in the same vsync the page draws, via `onDescendantInvalidated`). So a new notification
-peeks in frosted glass while the creature's "!" stays in plain view; and the pill, up for as long
-as music plays, never blurs the whole scene.
+peeks in frosted glass while the creature's "!" stays in plain view.
 
 **Costs** (emulator, `dumpsys gfxinfo` of `:rear`): sheets hidden: the window holds the page and
-nothing else, and the creature's frame rate is what it was before this layer existed; a shade or
-player open and idle: 0 frames; the player while playing: 1 frame a second (the position is
-extrapolated from the snapshot and redrawn only when the shown second changes); the pill while
-music plays adds no frames of its own (its blur is re-recorded in the frames the creature draws
-anyway). Building a sheet's view: about 100 ms the first time in a process (Compose loading),
+nothing else, and the creature's frame rate is what it was before this layer existed; a shade
+open and idle: 0 frames; the player page while playing: 1 frame a second (the position is
+extrapolated from the snapshot and redrawn only when the shown second changes), and the creature
+behind it, hidden, draws nothing. Building a sheet's view: about 100 ms the first time in a process (Compose loading),
 about 25 ms after that, hidden by building on touch-down.
 
 ### Gesture map
@@ -384,15 +383,13 @@ the system's strip the bottom 97 px). Thresholds in `PullThresholds` and `SwipeT
 | Starts | Movement | Result |
 |---|---|---|
 | Top band (32 dp), right of the lenses, left of the Back band | down, 8 dp more down than sideways, without holding still first | the shade follows the finger; on release settles open or shut |
-| Lower third, above the system's strip, not on the creature | up, 8 dp | the player follows the finger |
-| Lower third, on the creature | up, 28 dp within 300 ms, twice as far up as sideways | the player (a slower or shorter drag is the creature's: a rub, a pick-up) |
-| The now-playing pill | tap / drag up | opens the player (its play/pause button toggles instead) |
 | The peek card | tap / drag down / flick up | opens the shade / pulls the shade with the finger / puts the card away |
-| Anywhere outside the Back band and the strip, sheets closed | quick horizontal flick (64 dp in 400 ms; on the creature twice as far, 250 ms) | the swipe's action (right: the camera) |
+| Anywhere outside the Back band and the strip, sheets closed | quick horizontal flick (64 dp in 400 ms; on the creature twice as far, 250 ms) | the next page that way slides in (left, from the creature: the player; right, from the player: the creature); at the end of the row, the swipe's action (right, from the creature: the camera) |
+| The player's progress bar | sideways | scrub (where the player seeks): never a page change |
+| The Back band | Back | closes the open sheet, else leads to the home page; never closes the panel |
 | Anywhere, sheets closed | tap, rub, press-and-hold-drag | the creature, as before |
 | The open shade's content | sideways | a card is swiped (past 55 % it goes at once; let go past 32 % or flung, it goes) |
 | The open shade's content | up | the list scrolls while it can, then the shade follows the finger shut |
-| The open player's content | sideways on the bar / down | scrub (where the player seeks) / the player follows the finger shut |
 | Beside an open sheet (lens column included) | tap / drag toward its edge | closes / follows the finger shut |
 | A sheet still settling | any touch | catches it |
 | Any touch on glass | quick horizontal flick | nothing: never the camera |
@@ -461,14 +458,19 @@ makes a debug build open Settings as a stand-in (release builds ignore the prope
    `feature-pet/src/main/java/app/spritepal/feature/pet/PetPage.kt` is the example. Give it a
    stable `id`; read its settings in `onConfig(json)` tolerantly; return true from
    `claimsTouch` for touches its own UI handles, so swipes there stay the page's (but for a
-   decisive flick), and from `claimsTouchExclusively` while a modal panel of its own is up. Pause
-   expensive animation in `onCovered(true)`: a sheet frosts the page and nobody sees it move.
+   decisive flick), and from `claimsTouchExclusively` for what is dragged sideways on purpose (a
+   progress bar). Pause expensive animation in `onCovered(true)` (a sheet frosts the page and
+   nobody sees it move) and while its view is not shown (the home page is kept, hidden, while
+   another page shows). `feature-glance/.../music/MusicPageInstance.kt` is a Compose example.
 2. Register it in `app/src/main/java/app/spritepal/SpritePalApplication.kt`:
-   `RearKit.registry.register(ClockPage())`. The first page registered is the default.
-3. To show it, the app puts its id in `PanelConfig.pageId` and its settings under that id in the
-   document: extend `ConfigStore.rearConfig()` in `app/src/main/java/app/spritepal/data/ConfigStore.kt`
-   (and the Settings UI) accordingly. The host destroys the old page and creates the new one when
-   the id changes.
+   `RearKit.registry.register(ClockPage())`. It joins the deck at that place in the row: a
+   swipe away from its neighbours, no further wiring. The first page registered is the home
+   page by default. Override `inDeck(panel)` if it should only be there under some settings,
+   and `holdsDeck` if it should stay up on a dimmed display.
+3. Its settings go under its id in the document: extend `ConfigStore.rearConfig()` in
+   `app/src/main/java/app/spritepal/data/ConfigStore.kt` (and the Settings UI) accordingly. To
+   make it the home page instead, the app puts its id in `PanelConfig.pageId`; the host
+   destroys the old home page and creates the new one when that changes.
 
 ## Recipe: add a sheet
 

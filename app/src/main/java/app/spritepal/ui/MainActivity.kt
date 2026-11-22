@@ -1,6 +1,5 @@
 package app.spritepal.ui
 
-import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -14,7 +13,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -27,17 +25,6 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
 
     private val vm: MainViewModel by viewModels()
-
-    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        // Denied for good (or twice): the system no longer shows the dialog, so open the
-        // app's notification settings instead.
-        if (!granted && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
-            openSettings(
-                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
-            )
-        }
-        vm.refreshStatus()
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -54,7 +41,6 @@ class MainActivity : ComponentActivity() {
             setup = SetupActions(
                 getShizuku = ::openShizukuDownload,
                 requestShizuku = { RearController.requestShizukuPermission(this) },
-                requestNotifications = { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) },
                 openBatterySettings = ::openBatterySettings,
                 moveXiaomiApp = vm::moveXiaomiApp,
                 openNotificationAccess = { RearController.openNotificationAccessSettings(this) },

@@ -193,7 +193,7 @@ class TouchArbiterTest {
         assertEquals(Route.DragSheet(SheetEdge.TOP), a.down(100f, 500f, 0L, shadeOpen.copy(sheetSettling = true, onSheet = false)))
     }
 
-    // ------------------------------------------------------------------ the peek and the handles
+    // ------------------------------------------------------------------ the peek
 
     private val onPeek = TouchContext(onPeek = true, peekSheet = SheetEdge.TOP)
 
@@ -202,13 +202,6 @@ class TouchArbiterTest {
         assertEquals(listOf(Outcome.Take(Route.DragPeek, 60f)), drag(arbiter(), 500f, 60f, 500f, 10f, 150, ctx = onPeek))
         assertEquals(listOf(Outcome.Take(Route.DragSheet(SheetEdge.TOP), 60f)), drag(arbiter(), 500f, 60f, 500f, 300f, 200, ctx = onPeek))
         assertTrue(drag(arbiter(), 400f, 60f, 850f, 60f, 120, ctx = onPeek).isEmpty())
-    }
-
-    @Test fun `a handle - a tap opens, a drag away from its edge pulls, a flick sideways is no camera`() {
-        val pill = TouchContext(onHandle = SheetEdge.BOTTOM)
-        assertEquals(listOf(Outcome.Tap(Route.Handle(SheetEdge.BOTTOM))), drag(arbiter(), 700f, 440f, 701f, 440f, 80, ctx = pill, steps = 2))
-        assertEquals(listOf(Outcome.Take(Route.DragSheet(SheetEdge.BOTTOM), 440f)), drag(arbiter(), 700f, 440f, 700f, 200f, 200, ctx = pill))
-        assertTrue(drag(arbiter(), 400f, 440f, 850f, 440f, 120, ctx = pill).isEmpty())
     }
 
     @Test fun `a second finger ends any pull`() {

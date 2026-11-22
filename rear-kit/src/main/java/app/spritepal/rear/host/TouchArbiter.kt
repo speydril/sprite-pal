@@ -53,8 +53,6 @@ internal data class TouchContext(
     val onPeek: Boolean = false,
     /** The edge of the sheet whose peek it is (a drag down on a top sheet's peek pulls it open). */
     val peekSheet: SheetEdge? = null,
-    /** The touch is on the handle of the closed sheet at this edge. */
-    val onHandle: SheetEdge? = null,
     /** Closed sheets that a pull from their edge would open now. */
     val canPull: Set<SheetEdge> = emptySet(),
     /** The page says the touch is its own ([app.spritepal.rear.RearPageInstance.claimsTouch]). */
@@ -73,8 +71,6 @@ internal sealed interface Route {
     data object Scrim : Route
     /** The peek card: a tap opens its sheet, a drag up puts it away, a drag down pulls its sheet open. */
     data object Peek : Route
-    /** A closed sheet's handle: a tap opens, a drag away from the edge pulls it open. */
-    data class Handle(val edge: SheetEdge) : Route
     /** The host moves the sheet at [edge] with the finger. */
     data class DragSheet(val edge: SheetEdge) : Route
     /** The host moves the peek card with the finger. */
@@ -101,7 +97,7 @@ internal sealed interface Outcome {
 
 /**
  * Decides who each touch on the rear display belongs to: the page, a shell swipe, a pull that
- * opens a sheet, the open sheet's content, a drag that shuts it, the peek card or a handle.
+ * opens a sheet, the open sheet's content, a drag that shuts it or the peek card.
  * Pure: fed coordinates and times, so every rule is unit-tested without a device.
  *
  * Where a touch can start:
@@ -114,7 +110,7 @@ internal sealed interface Outcome {
  *  - a pull up: in the lower part ([PullThresholds.BOTTOM_ZONE_FROM]) above the system strip;
  *    on something the page claims (what it draws often stands there) only a quick, decisive one;
  *  - a shell swipe: as [SwipeRecognizer] says, from page touches only. Never from a sheet, the
- *    space beside it, the peek or a handle: nothing on glass opens the camera.
+ *    space beside it or the peek: nothing on glass opens the camera.
  *
  * While a sheet is open the page gets nothing. The first axis the finger moves along decides a
  * touch on the content: sideways stays the content's (a row swiped away, a scrub); toward the
@@ -197,7 +193,6 @@ internal class TouchArbiter(var pulls: PullThresholds, swipes: SwipeThresholds) 
             ctx.sheet != null && ctx.sheetSettling -> Route.DragSheet(ctx.sheet)
             ctx.sheet != null -> if (ctx.onSheet) Route.Sheet else Route.Scrim
             ctx.onPeek -> Route.Peek
-            ctx.onHandle != null -> Route.Handle(ctx.onHandle)
             else -> {
                 val inColumn = x >= lensRight && x < width - backBand && y < height - bottomStrip
                 val free = inColumn && !ctx.pageExclusive
@@ -225,7 +220,7 @@ internal class TouchArbiter(var pulls: PullThresholds, swipes: SwipeThresholds) 
             axisLocked = true
             horizontal = abs(dx) > abs(dy)
         }
-        return when (val r = route) {
+        return when (route) {
             Route.Page -> pageMove(x, y, dx, dy, timeMs)
             Route.Sheet -> contentMove(y, dy, canScrollTowardEdge)
             Route.Scrim -> towardEdge(dy).takeIf { moved && !horizontal && it > 0f }
@@ -237,7 +232,6 @@ internal class TouchArbiter(var pulls: PullThresholds, swipes: SwipeThresholds) 
                     else -> null
                 }
             } else null
-            is Route.Handle -> if (moved && !horizontal && opening(r.edge, dy) > 0f) take(Route.DragSheet(r.edge), downY) else null
             is Route.DragSheet, Route.DragPeek, Route.Nobody -> null
         }
     }
@@ -247,7 +241,7 @@ internal class TouchArbiter(var pulls: PullThresholds, swipes: SwipeThresholds) 
         val o = move(x, y, timeMs, canScrollTowardEdge)
         if (o != null) return o
         return when (route) {
-            Route.Scrim, Route.Peek, is Route.Handle -> if (!moved) Outcome.Tap(route) else null
+            Route.Scrim, Route.Peek -> if (!moved) Outcome.Tap(route) else null
             else -> null
         }.also { swipe.abandon() }
     }
@@ -308,7 +302,6 @@ internal class TouchArbiter(var pulls: PullThresholds, swipes: SwipeThresholds) 
     }
 
     /** How far [dy] moves away from [edge], i.e. opens a sheet there. */
-    private fun opening(edge: SheetEdge, dy: Float): Float = if (edge == SheetEdge.TOP) dy else -dy
 
     private fun take(to: Route, anchorY: Float): Outcome {
         route = to

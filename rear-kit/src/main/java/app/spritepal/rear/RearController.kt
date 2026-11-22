@@ -55,7 +55,6 @@ object RearController {
             shizukuRunning = ShizukuBridge.isRunning(),
             shizukuGranted = ShizukuBridge.isGranted(),
             xiaomiRearAppPresent = xiaomi == XiaomiRearAppState.ACTIVE,
-            notificationsAllowed = nm.areNotificationsEnabled(),
             batteryUnrestricted = pm.isIgnoringBatteryOptimizations(ctx.packageName),
             rearDisplayPresent = dm.getDisplay(PanelState.displayId(ctx)) != null,
             xiaomiRearAppInstalled = xiaomi != XiaomiRearAppState.ABSENT,

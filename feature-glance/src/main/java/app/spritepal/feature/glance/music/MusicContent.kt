@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -26,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -39,7 +42,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -47,6 +52,8 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -66,7 +73,7 @@ import app.spritepal.feature.glance.ui.glass
 import app.spritepal.rear.RearMedia
 import kotlinx.coroutines.delay
 
-/** What the player and the pill read and do; held by the sheet instance, which outlives the views. */
+/** What the player reads and does; held by the page instance. */
 internal interface MusicUi {
     val media: RearMedia?
     /** Changes whenever what a tap or a scrub shows changes (read it to follow that). */
@@ -77,60 +84,83 @@ internal interface MusicUi {
     fun next()
     fun previous()
     fun seek(positionMs: Long)
-    fun open()
+    /** Where the progress bar is in the page's view while it can be scrubbed; null: nowhere. */
+    fun onBarBounds(bounds: Rect?)
 }
 
 /**
- * The player, pulled up from the bottom: the cover (and its colours, washed into the glass),
- * title and artist, the progress with times (scrubbed where the player can seek), and previous,
- * play/pause and next, sized for thumbs and kept above the system's strip; in that strip, which
- * touches do not reach, only the player's name.
+ * The player page: the cover's colours washed over the whole display; in the free column (right
+ * of the lenses, left of the Back band) the cover, title and artist, the progress with times
+ * (scrubbed where the player can seek), and previous, play/pause and next, sized for thumbs and
+ * kept above the system's strip; in that strip, which touches do not reach, only the player's
+ * name. With nothing playing it says so.
  */
 @Composable
-internal fun MusicPanel(ui: MusicUi) {
-    val m = ui.media ?: return
+internal fun MusicScreen(ui: MusicUi) {
+    val m = ui.media
     val env = LocalGlance.current
     val density = LocalDensity.current
-    val shape = RoundedCornerShape(with(density) { env.metrics.panelRadiusPx.toDp() })
-    val belowControls = with(density) { ((env.geometry?.bottomStripPx ?: 0) - env.metrics.gutterPx).coerceAtLeast(0).toDp() }
-    val art = rememberArtwork(m.artwork)
-    val wash = rememberArtwork(m.artwork, wash = true)
+    val columnLeft = with(density) { env.metrics.columnLeftPx.toDp() }
+    val columnWidth = with(density) { env.metrics.columnWidthPx.toDp() }
+    val gutter = with(density) { env.metrics.gutterPx.toDp() }
+    val strip = with(density) { (env.geometry?.bottomStripPx ?: 0).toDp() }
+    val art = rememberArtwork(m?.artwork)
+    val wash = rememberArtwork(m?.artwork, wash = true)
 
-    Box(Modifier.fillMaxWidth().clip(shape)) {
+    Box(Modifier.fillMaxSize().background(BACKDROP)) {
         if (wash != null) {
-            // The cover's colours, washed into the glass and darkened so white text still reads.
-            // Blurred once when the cover arrives (a live blur would redraw the panel non-stop).
+            // Blurred once when the cover arrives (a live blur would redraw the page non-stop),
+            // and darkened so white text still reads.
             Image(
                 bitmap = wash,
                 contentDescription = null,
-                modifier = Modifier.matchParentSize().graphicsLayer { alpha = 0.55f },
+                modifier = Modifier.matchParentSize().graphicsLayer { alpha = 0.7f },
                 contentScale = ContentScale.Crop,
                 colorFilter = WASH,
                 filterQuality = FilterQuality.Low,
             )
         }
-        Column(Modifier.fillMaxWidth().glass(shape).padding(start = 14.dp, end = 14.dp, top = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Cover(art, 52.dp, RoundedCornerShape(10.dp))
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    BasicText(m.title, style = GlanceType.trackTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (m.artist.isNotBlank()) BasicText(m.artist, style = GlanceType.trackArtist, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box(Modifier.fillMaxHeight().padding(start = columnLeft).width(columnWidth)) {
+            if (m == null) {
+                NothingPlaying(Modifier.align(Alignment.Center).padding(bottom = strip))
+            } else {
+                Column(
+                    Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = gutter, bottom = strip),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Cover(art, 56.dp, RoundedCornerShape(11.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            BasicText(m.title, style = GlanceType.trackTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (m.artist.isNotBlank()) BasicText(m.artist, style = GlanceType.trackArtist, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    if (m.durationMs > 0L && m.hasPosition) Progress(ui, m) else Spacer(Modifier.height(PROGRESS_HEIGHT))
+                    Controls(ui, m)
                 }
-            }
-            Spacer(Modifier.height(6.dp))
-            if (m.durationMs > 0L && m.hasPosition) Progress(ui, m) else Spacer(Modifier.height(PROGRESS_HEIGHT))
-            Controls(ui, m)
-            Box(Modifier.fillMaxWidth().height(belowControls.coerceAtLeast(10.dp)), contentAlignment = Alignment.Center) {
-                if (belowControls >= 14.dp) {
+                if (strip >= 14.dp) {
                     // Which player it is; right whether it plays or is paused.
-                    BasicText(m.appLabel, style = GlanceType.footnote, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(strip).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                        BasicText(m.appLabel, style = GlanceType.footnote, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }
     }
 }
 
+@Composable
+private fun NothingPlaying(modifier: Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        GlyphIcon(Glyph.NOTE, GlanceColors.disabled, Modifier.size(30.dp))
+        Spacer(Modifier.height(10.dp))
+        BasicText(stringResource(R.string.glance_nothing_playing), style = GlanceType.empty)
+    }
+}
+
+private val BACKDROP = Brush.verticalGradient(listOf(Color(0xFF1B1E27), Color(0xFF0B0C11)))
 private val WASH = ColorFilter.colorMatrix(ColorMatrix().apply { setToScale(0.55f, 0.55f, 0.55f, 1f) })
 private val PROGRESS_HEIGHT = 30.dp
 
@@ -152,6 +182,7 @@ private fun Progress(ui: MusicUi, m: RearMedia) {
                 ui.seek((f * m.durationMs).toLong())
             },
             onCancel = { scrub = null },
+            onBounds = ui::onBarBounds,
             modifier = Modifier.weight(1f).height(PROGRESS_HEIGHT),
         )
         Spacer(Modifier.width(8.dp))
@@ -168,8 +199,11 @@ private fun Bar(
     onScrub: (Float) -> Unit,
     onSeek: (Float) -> Unit,
     onCancel: () -> Unit,
+    onBounds: (Rect?) -> Unit,
     modifier: Modifier,
 ) {
+    // The page keeps scrubs from being read as swipes; it needs to know where the bar is.
+    DisposableEffect(seekable) { onDispose { onBounds(null) } }
     val thumb by animateDpAsState(if (scrubbing) 14.dp else 9.dp, label = "thumb")
     val track by animateDpAsState(if (scrubbing) 6.dp else 4.dp, label = "track")
     var last by remember { mutableStateOf(0f) }
@@ -183,7 +217,8 @@ private fun Bar(
             )
         }
         .pointerInput(Unit) { detectTapGestures(onTap = { o -> onSeek((o.x / size.width).coerceIn(0f, 1f)) }) }
-    Canvas(modifier.then(gestures)) {
+    val placed = if (seekable) Modifier.onGloballyPositioned { onBounds(it.boundsInRoot()) } else Modifier
+    Canvas(modifier.then(placed).then(gestures)) {
         val h = track.toPx()
         val y = (size.height - h) / 2f
         val r = CornerRadius(h / 2f)
@@ -222,7 +257,7 @@ private fun Controls(ui: MusicUi, m: RearMedia) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         GlyphButton(Glyph.PREVIOUS, stringResource(R.string.glance_previous), enabled = m.canPrevious, onClick = ui::previous)
-        PlayButton(playing = ui.displayedPlaying(), enabled = m.canPlayPause, size = 54.dp, solid = true, onClick = ui::playPause)
+        PlayButton(playing = ui.displayedPlaying(), enabled = m.canPlayPause, size = 54.dp, onClick = ui::playPause)
         GlyphButton(Glyph.NEXT, stringResource(R.string.glance_next), enabled = m.canNext, onClick = ui::next)
     }
 }
@@ -247,24 +282,15 @@ private fun GlyphButton(glyph: Glyph, label: String, enabled: Boolean, onClick: 
     }
 }
 
-/** Play/pause: solid on the player, glass on the pill. */
+/** Play/pause: the one solid control. */
 @Composable
-internal fun PlayButton(playing: Boolean, enabled: Boolean, size: Dp, solid: Boolean, onClick: () -> Unit) {
+private fun PlayButton(playing: Boolean, enabled: Boolean, size: Dp, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.9f else 1f, label = "press")
     val label = stringResource(if (playing) R.string.glance_pause else R.string.glance_play)
-    val fill = when {
-        !enabled -> GlanceColors.veil
-        solid -> GlanceColors.solid
-        pressed -> GlanceColors.veilPressed
-        else -> GlanceColors.veil
-    }
-    val ink = when {
-        !enabled -> GlanceColors.disabled
-        solid -> GlanceColors.onSolid
-        else -> GlanceColors.primary
-    }
+    val fill = if (enabled) GlanceColors.solid else GlanceColors.veil
+    val ink = if (enabled) GlanceColors.onSolid else GlanceColors.disabled
     Box(
         Modifier
             .size(size)
