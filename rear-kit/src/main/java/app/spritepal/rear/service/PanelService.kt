@@ -1,0 +1,155 @@
+package app.spritepal.rear.service
+
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.hardware.display.DisplayManager
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import app.spritepal.rear.RearController
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/**
+ * The main-process side of the rear panel while it is on: a foreground service that runs the
+ * [Watchdog] every [WatchdogPolicy.TICK_MS], relights the rear after a lock ([LockRelight]) and
+ * runs actions the rear activity asks for ([ActionRunner]). This class is only the Android
+ * plumbing around those: intents, receivers, the notification.
+ */
+internal class PanelService : Service() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var loop: Job? = null
+    private lateinit var notification: PanelNotification
+    private lateinit var watchdog: Watchdog
+    private lateinit var lockRelight: LockRelight
+    private lateinit var actions: ActionRunner
+    private val displays by lazy { getSystemService(DisplayManager::class.java) }
+
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) {}
+        override fun onDisplayRemoved(displayId: Int) {}
+
+        // Fires on every property change (brightness, refresh rate); LockRelight keeps only power edges.
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId == PanelState.displayId(this@PanelService)) lockRelight.noteRearPower()
+        }
+    }
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> lockRelight.onFrontScreenOff()
+                // Unlocking and waking can both move a show-when-locked task between displays.
+                Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> scope.launch { watchdog.tick() }
+            }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        notification = PanelNotification(this)
+        watchdog = Watchdog(this, notification::show)
+        lockRelight = LockRelight(this, watchdog, scope)
+        actions = ActionRunner(this, watchdog)
+        lockRelight.noteRearPower()
+        displays.registerDisplayListener(displayListener, Handler(Looper.getMainLooper()))
+        registerReceiver(
+            screenReceiver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_USER_PRESENT)
+            },
+        )
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        running = true
+        notification.repost()
+        when (intent?.action) {
+            ACTION_STOP -> {
+                RearController.stop(this) // persists "off" and stops this service
+                return START_NOT_STICKY
+            }
+            ACTION_START -> if (intent.getBooleanExtra(EXTRA_WAKE, false)) watchdog.requestWake()
+        }
+        if (!PanelState.isOn(this)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        val actionId = intent?.takeIf { it.action == ACTION_RUN_ACTION }?.getStringExtra(EXTRA_ACTION_ID)
+        if (actionId != null) scope.launch { actions.run(actionId) }
+        if (loop?.isActive != true) {
+            loop = scope.launch {
+                while (isActive) {
+                    watchdog.tick()
+                    delay(WatchdogPolicy.TICK_MS)
+                }
+            }
+        } else if (actionId == null) {
+            scope.launch { watchdog.tick() }
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        running = false
+        watchdog.close()
+        notification.close()
+        runCatching { unregisterReceiver(screenReceiver) }
+        runCatching { displays.unregisterDisplayListener(displayListener) }
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val ACTION_START = "app.spritepal.action.PANEL_START"
+        const val ACTION_CHECK = "app.spritepal.action.PANEL_CHECK"
+        const val ACTION_STOP = "app.spritepal.action.PANEL_STOP"
+        const val ACTION_RUN_ACTION = "app.spritepal.action.PANEL_RUN_ACTION"
+        private const val EXTRA_WAKE = "wake"
+        private const val EXTRA_ACTION_ID = "action"
+
+        /** In this (main) process. */
+        @Volatile var running = false
+            private set
+
+        fun start(context: Context, wake: Boolean) {
+            context.startForegroundService(
+                Intent(context, PanelService::class.java).setAction(ACTION_START).putExtra(EXTRA_WAKE, wake),
+            )
+        }
+
+        /** Ask for an immediate check; ignored unless the service is already running here. */
+        fun check(context: Context) {
+            if (running) context.startService(Intent(context, PanelService::class.java).setAction(ACTION_CHECK))
+        }
+
+        /**
+         * From the `:rear` process, where [running] says nothing about the main one: ask for an
+         * immediate check. Harmless if the panel is off (the service stops itself).
+         */
+        fun requestCheck(context: Context) {
+            context.startService(Intent(context, PanelService::class.java).setAction(ACTION_CHECK))
+        }
+
+        /** From the `:rear` process: run the action [actionId] in the main process. */
+        fun requestAction(context: Context, actionId: String) {
+            context.startService(
+                Intent(context, PanelService::class.java).setAction(ACTION_RUN_ACTION).putExtra(EXTRA_ACTION_ID, actionId),
+            )
+        }
+    }
+}

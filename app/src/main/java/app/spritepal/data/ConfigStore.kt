@@ -2,6 +2,10 @@ package app.spritepal.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import app.spritepal.feature.pet.PetConfig
+import app.spritepal.feature.pet.PetPage
+import app.spritepal.rear.PanelConfig
+import app.spritepal.rear.RearConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,34 +25,51 @@ class SharedPrefsStore(private val prefs: SharedPreferences) : KeyValueStore {
 }
 
 /**
- * The front screen's saved choices: the pet config and the set of favourite sprite ids.
- * Every change is written straight away. The settings screen is the only writer.
+ * The front screen's saved choices: the creature ([pet]), the rear panel's own settings
+ * ([panel]) and the set of favourite sprite ids. Every change is written straight away. The
+ * settings screen is the only writer; [rearConfig] is what it hands to the rear display.
  *
- * [fallback] supplies the config when nothing has been saved yet (the last config the rear
- * side knows, so a pet set up before this screen existed keeps its look).
+ * Builds before the module split kept creature and panel settings in one flat document under
+ * [KEY_LEGACY_CONFIG]; that is read when the new keys are missing, and left in place.
+ * [fallback] supplies the settings when nothing at all has been saved (the last document the
+ * rear side knows, so a panel set up before this screen existed keeps its look).
  */
-class ConfigStore(private val kv: KeyValueStore, fallback: () -> PetConfig = { PetConfig() }) {
+class ConfigStore(private val kv: KeyValueStore, fallback: () -> RearConfig = { RearConfig() }) {
 
     private val lock = Any()
 
-    private val _config = MutableStateFlow(
-        kv.getString(KEY_CONFIG)?.let { PetConfig.fromJson(it) } ?: normalize(fallback()),
-    )
-    val config: StateFlow<PetConfig> = _config.asStateFlow()
+    private val _pet: MutableStateFlow<PetConfig>
+    val pet: StateFlow<PetConfig>
+
+    private val _panel: MutableStateFlow<PanelConfig>
+    val panel: StateFlow<PanelConfig>
 
     private val _favourites = MutableStateFlow(decodeFavourites(kv.getString(KEY_FAVOURITES)))
     val favourites: StateFlow<Set<String>> = _favourites.asStateFlow()
 
-    /** Applies [transform], clamps the result to valid values, saves it and returns it. */
-    fun update(transform: (PetConfig) -> PetConfig): PetConfig = synchronized(lock) {
-        val old = _config.value
-        val new = normalize(transform(old))
-        if (new != old || kv.getString(KEY_CONFIG) == null) {
-            kv.putString(KEY_CONFIG, new.toJson())
-            _config.value = new
+    init {
+        val savedPet = kv.getString(KEY_PET)
+        val savedPanel = kv.getString(KEY_PANEL)
+        val earlier by lazy {
+            kv.getString(KEY_LEGACY_CONFIG)?.let { RearConfig.fromJson(it, PetPage.ID) } ?: fallback()
         }
-        new
+        // fromJson clamps, so both come out valid whichever source they are read from.
+        _pet = MutableStateFlow(PetConfig.fromJson(savedPet ?: earlier.pageConfig(PetPage.ID)))
+        _panel = MutableStateFlow(PanelConfig.fromJson(savedPanel ?: earlier.panel.toJson()))
+        pet = _pet.asStateFlow()
+        panel = _panel.asStateFlow()
     }
+
+    /** The document for the rear display: the panel settings plus the creature as the pet page's. */
+    fun rearConfig(): RearConfig = RearConfig(panel.value, mapOf(PetPage.ID to pet.value.toJson()))
+
+    /** Applies [transform], clamps the result to valid values, saves it and returns it. */
+    fun updatePet(transform: (PetConfig) -> PetConfig): PetConfig =
+        update(_pet, KEY_PET, transform, ::normalize, PetConfig::toJson)
+
+    /** Applies [transform], clamps the result to valid values, saves it and returns it. */
+    fun updatePanel(transform: (PanelConfig) -> PanelConfig): PanelConfig =
+        update(_panel, KEY_PANEL, transform, ::normalize, PanelConfig::toJson)
 
     /** Adds or removes [id]; returns true when it is now a favourite. */
     fun toggleFavourite(id: String): Boolean = synchronized(lock) {
@@ -58,16 +79,36 @@ class ConfigStore(private val kv: KeyValueStore, fallback: () -> PetConfig = { P
         id in now
     }
 
+    private fun <T> update(
+        state: MutableStateFlow<T>,
+        key: String,
+        transform: (T) -> T,
+        normalize: (T) -> T,
+        toJson: (T) -> String,
+    ): T = synchronized(lock) {
+        val old = state.value
+        val new = normalize(transform(old))
+        if (new != old || kv.getString(key) == null) {
+            kv.putString(key, toJson(new))
+            state.value = new
+        }
+        new
+    }
+
     companion object {
         private const val PREFS = "settings"
-        internal const val KEY_CONFIG = "config_json"
+        internal const val KEY_PET = "pet_json"
+        internal const val KEY_PANEL = "panel_json"
+        internal const val KEY_LEGACY_CONFIG = "config_json"
         internal const val KEY_FAVOURITES = "favourites_json"
 
-        fun open(context: Context, fallback: () -> PetConfig = { PetConfig() }): ConfigStore =
+        fun open(context: Context, fallback: () -> RearConfig = { RearConfig() }): ConfigStore =
             ConfigStore(SharedPrefsStore(context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)), fallback)
 
         /** Round-trips through JSON so out-of-range values are clamped the same way on load. */
         internal fun normalize(c: PetConfig): PetConfig = PetConfig.fromJson(c.toJson())
+
+        internal fun normalize(c: PanelConfig): PanelConfig = PanelConfig.fromJson(c.toJson())
 
         internal fun encodeFavourites(ids: Set<String>): String = JSONArray(ids.sorted()).toString()
 

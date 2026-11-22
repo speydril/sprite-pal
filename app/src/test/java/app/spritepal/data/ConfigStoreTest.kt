@@ -1,5 +1,11 @@
 package app.spritepal.data
 
+import app.spritepal.feature.pet.PetConfig
+import app.spritepal.feature.pet.PetPage
+import app.spritepal.rear.PanelConfig
+import app.spritepal.rear.RearConfig
+import app.spritepal.rear.ShellGesture
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -18,43 +24,52 @@ class ConfigStoreTest {
         }
     }
 
+    private fun doc(pet: PetConfig = PetConfig(), panel: PanelConfig = PanelConfig()) =
+        RearConfig(panel, mapOf(PetPage.ID to pet.toJson()))
+
     @Test fun `empty storage uses the fallback without writing`() {
         val kv = MemoryStore()
-        val store = ConfigStore(kv) { PetConfig(spriteId = "0151", worldScale = 4) }
-        assertEquals(PetConfig(spriteId = "0151", worldScale = 4), store.config.value)
+        val store = ConfigStore(kv) { doc(PetConfig(spriteId = "0151", worldScale = 4), PanelConfig(dimAfterMinutes = 15)) }
+        assertEquals(PetConfig(spriteId = "0151", worldScale = 4), store.pet.value)
+        assertEquals(15, store.panel.value.dimAfterMinutes)
         assertEquals(0, kv.writes)
         assertTrue(store.favourites.value.isEmpty())
     }
 
-    @Test fun `saved config wins over the fallback`() {
-        val kv = MemoryStore(mapOf(ConfigStore.KEY_CONFIG to PetConfig(spriteId = "0007").toJson()))
-        val store = ConfigStore(kv) { PetConfig(spriteId = "0151") }
-        assertEquals("0007", store.config.value.spriteId)
+    @Test fun `saved settings win over the fallback`() {
+        val kv = MemoryStore(mapOf(ConfigStore.KEY_PET to PetConfig(spriteId = "0007").toJson()))
+        val store = ConfigStore(kv) { doc(PetConfig(spriteId = "0151")) }
+        assertEquals("0007", store.pet.value.spriteId)
     }
 
     @Test fun `update saves immediately and survives a reload`() {
         val kv = MemoryStore()
         val store = ConfigStore(kv)
-        store.update { it.copy(spriteId = "0386-attack", shiny = true, background = PetConfig.BACKGROUND_BLACK, dimAfterMinutes = 15) }
+        store.updatePet { it.copy(spriteId = "0386-attack", shiny = true, background = PetConfig.BACKGROUND_BLACK) }
+        store.updatePanel { it.copy(dimAfterMinutes = 15).withGesture(ShellGesture.SWIPE_LEFT, "wake") }
         val reloaded = ConfigStore(kv)
-        assertEquals(store.config.value, reloaded.config.value)
-        assertEquals("0386-attack", reloaded.config.value.spriteId)
-        assertTrue(reloaded.config.value.shiny)
+        assertEquals(store.pet.value, reloaded.pet.value)
+        assertEquals(store.panel.value, reloaded.panel.value)
+        assertEquals("0386-attack", reloaded.pet.value.spriteId)
+        assertTrue(reloaded.pet.value.shiny)
+        assertEquals("wake", reloaded.panel.value.actionFor(ShellGesture.SWIPE_LEFT))
     }
 
     @Test fun `update clamps out-of-range values`() {
         val store = ConfigStore(MemoryStore())
-        assertEquals(5, store.update { it.copy(worldScale = 9) }.worldScale)
-        assertEquals(2, store.update { it.copy(worldScale = 0) }.worldScale)
-        assertEquals(0, store.update { it.copy(dimAfterMinutes = -3) }.dimAfterMinutes)
+        assertEquals(5, store.updatePet { it.copy(worldScale = 9) }.worldScale)
+        assertEquals(2, store.updatePet { it.copy(worldScale = 0) }.worldScale)
+        assertEquals(0, store.updatePanel { it.copy(dimAfterMinutes = -3) }.dimAfterMinutes)
     }
 
     @Test fun `unchanged update does not write again`() {
         val kv = MemoryStore()
         val store = ConfigStore(kv)
-        store.update { it.copy(shiny = true) }
+        store.updatePet { it.copy(shiny = true) }
+        store.updatePanel { it.copy(stayOnWhenLocked = false) }
         val writes = kv.writes
-        store.update { it }
+        store.updatePet { it }
+        store.updatePanel { it }
         assertEquals(writes, kv.writes)
     }
 
@@ -75,26 +90,55 @@ class ConfigStoreTest {
         assertTrue(ConfigStore.decodeFavourites(null).isEmpty())
     }
 
-    @Test fun `corrupt config falls back to defaults`() {
-        val kv = MemoryStore(mapOf(ConfigStore.KEY_CONFIG to "{broken"))
-        assertEquals(PetConfig(), ConfigStore(kv).config.value)
+    @Test fun `corrupt settings fall back to defaults`() {
+        val kv = MemoryStore(mapOf(ConfigStore.KEY_PET to "{broken", ConfigStore.KEY_PANEL to "[]"))
+        assertEquals(PetConfig(), ConfigStore(kv).pet.value)
+        assertEquals(PanelConfig(), ConfigStore(kv).panel.value)
         assertNull(MemoryStore().getString(ConfigStore.KEY_FAVOURITES))
     }
 
     @Test fun `background choice saves and reloads`() {
         val kv = MemoryStore()
-        ConfigStore(kv).update { it.copy(background = "volcano") }
-        assertEquals("volcano", ConfigStore(kv).config.value.background)
+        ConfigStore(kv).updatePet { it.copy(background = "volcano") }
+        assertEquals("volcano", ConfigStore(kv).pet.value.background)
+    }
+
+    @Test fun `old flat settings are migrated, favourites kept, and saved in the new form on the first change`() {
+        val old = """{"spriteId":"0641-incarnate","shiny":true,"female":false,"worldScale":3,"background":"snow","dimAfterMinutes":2,"stayOnWhenLocked":false}"""
+        val kv = MemoryStore(mapOf(ConfigStore.KEY_LEGACY_CONFIG to old, ConfigStore.KEY_FAVOURITES to """["0003","0010"]"""))
+        val store = ConfigStore(kv) { doc(PetConfig(spriteId = "9999")) }
+        assertEquals(PetConfig(spriteId = "0641-incarnate", shiny = true, worldScale = 3, background = "snow"), store.pet.value)
+        assertEquals(PanelConfig(dimAfterMinutes = 2, stayOnWhenLocked = false), store.panel.value)
+        assertEquals(setOf("0003", "0010"), store.favourites.value)
+        assertEquals(0, kv.writes) // reading migrates nothing on disk
+
+        store.updatePet { it.copy(female = true) }
+        store.updatePanel { it.copy(dimAfterMinutes = 5) }
+        assertFalse(JSONObject(kv.map.getValue(ConfigStore.KEY_PET)).has("dimAfterMinutes"))
+        assertEquals(5, JSONObject(kv.map.getValue(ConfigStore.KEY_PANEL)).getInt("dimAfterMinutes"))
+        // The old document is left as it was, so an older build still finds its settings.
+        assertEquals(old, kv.map.getValue(ConfigStore.KEY_LEGACY_CONFIG))
+        val reloaded = ConfigStore(kv)
+        assertTrue(reloaded.pet.value.female)
+        assertEquals(5, reloaded.panel.value.dimAfterMinutes)
     }
 
     @Test fun `old black background switch loads as black and is saved in the new form`() {
-        val kv = MemoryStore(mapOf(ConfigStore.KEY_CONFIG to """{"spriteId":"0025","blackBackground":true}"""))
+        val kv = MemoryStore(mapOf(ConfigStore.KEY_LEGACY_CONFIG to """{"spriteId":"0025","blackBackground":true}"""))
         val store = ConfigStore(kv)
-        assertEquals(PetConfig.BACKGROUND_BLACK, store.config.value.background)
-        assertTrue(store.config.value.blackBackground)
-        store.update { it.copy(shiny = true) }
-        assertTrue(kv.map.getValue(ConfigStore.KEY_CONFIG).contains("\"background\":\"black\""))
-        val off = MemoryStore(mapOf(ConfigStore.KEY_CONFIG to """{"blackBackground":false}"""))
-        assertEquals(PetConfig.BACKGROUND_AUTO, ConfigStore(off).config.value.background)
+        assertEquals(PetConfig.BACKGROUND_BLACK, store.pet.value.background)
+        store.updatePet { it.copy(shiny = true) }
+        assertTrue(kv.map.getValue(ConfigStore.KEY_PET).contains("\"background\":\"black\""))
+        val off = MemoryStore(mapOf(ConfigStore.KEY_LEGACY_CONFIG to """{"blackBackground":false}"""))
+        assertEquals(PetConfig.BACKGROUND_AUTO, ConfigStore(off).pet.value.background)
+    }
+
+    @Test fun `the rear document carries the panel settings and the creature as the pet page`() {
+        val store = ConfigStore(MemoryStore())
+        store.updatePet { it.copy(spriteId = "0007") }
+        store.updatePanel { it.copy(dimAfterMinutes = 30) }
+        val sent = RearConfig.fromJson(store.rearConfig().toJson(), legacyPageId = "")
+        assertEquals(30, sent.panel.dimAfterMinutes)
+        assertEquals("0007", PetConfig.fromJson(sent.pageConfig(PetPage.ID)).spriteId)
     }
 }

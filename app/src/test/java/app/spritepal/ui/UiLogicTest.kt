@@ -1,8 +1,8 @@
 package app.spritepal.ui
 
-import app.spritepal.data.PetConfig
-import app.spritepal.data.SpriteEntry
-import app.spritepal.rear.RearController.SetupStatus
+import app.spritepal.feature.pet.PetConfig
+import app.spritepal.feature.pet.sprites.SpriteEntry
+import app.spritepal.rear.SetupStatus
 import app.spritepal.stage.Biome
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -155,6 +155,20 @@ class UiLogicTest {
     @Test fun `a saved value off the steps is offered in order instead of snapped`() {
         assertEquals(listOf(0, 1, 2, 5, 15, 30), stepsIncluding(2, DIM_STEPS))
         assertEquals(listOf(0, 1, 5, 15, 30, 120), stepsIncluding(120, DIM_STEPS))
+    }
+
+    // ---------------------------------------------------------------------------- gestures
+
+    @Test fun `gesture rows offer nothing first, then every action in registry order`() {
+        assertEquals(listOf(null, "wake", "camera"), gestureChoices(listOf("wake", "camera")))
+        assertEquals(listOf<String?>(null), gestureChoices(emptyList()))
+    }
+
+    @Test fun `a gesture bound to an action this build lacks shows as nothing`() {
+        val ids = listOf("wake")
+        assertEquals("wake", gestureChoice("wake", ids))
+        assertNull(gestureChoice("camera", ids))
+        assertNull(gestureChoice(null, ids))
     }
 
     // ---------------------------------------------------------------------------- background

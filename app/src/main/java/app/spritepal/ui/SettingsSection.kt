@@ -16,6 +16,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -27,18 +28,25 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.spritepal.R
-import app.spritepal.data.PetConfig
+import app.spritepal.feature.pet.PetConfig
+import app.spritepal.rear.PanelConfig
+import app.spritepal.rear.RearAction
+import app.spritepal.rear.ShellGesture
 import app.spritepal.stage.Biome
 
 @Composable
 fun SettingsCard(
     config: PetConfig,
+    panel: PanelConfig,
     /** Image of the selected creature as shown; auto picks the scene from it. */
     creaturePath: String?,
+    /** What a gesture can be bound to. */
+    actions: List<RearAction>,
     onScale: (Int) -> Unit,
     onBackground: (String) -> Unit,
     onDim: (Int) -> Unit,
     onStayOnWhenLocked: (Boolean) -> Unit,
+    onGesture: (ShellGesture, String?) -> Unit,
 ) {
     PalCard {
         // worldScale is screen pixels per sprite pixel: 2 = smallest creature, most room.
@@ -64,7 +72,7 @@ fun SettingsCard(
         SwitchBlock(
             title = stringResource(R.string.settings_locked),
             body = stringResource(R.string.settings_locked_body),
-            checked = config.stayOnWhenLocked,
+            checked = panel.stayOnWhenLocked,
             onChange = onStayOnWhenLocked,
         )
         Divider()
@@ -73,14 +81,49 @@ fun SettingsCard(
             body = stringResource(R.string.settings_dim_body),
             below = {
                 Segmented(
-                    options = stepsIncluding(config.dimAfterMinutes, DIM_STEPS),
-                    selected = config.dimAfterMinutes,
+                    options = stepsIncluding(panel.dimAfterMinutes, DIM_STEPS),
+                    selected = panel.dimAfterMinutes,
                     label = { if (it == 0) stringResource(R.string.dim_never) else stringResource(R.string.dim_minutes, it) },
                     onSelect = onDim,
                 )
             },
         )
+        Divider()
+        SettingBlock(
+            title = stringResource(R.string.settings_gestures),
+            body = stringResource(R.string.settings_gestures_body),
+            below = { GestureRows(panel, actions, onGesture) },
+        )
     }
+}
+
+/** One labelled row per shell gesture: "Nothing" or one of the registered actions. */
+@Composable
+private fun GestureRows(panel: PanelConfig, actions: List<RearAction>, onGesture: (ShellGesture, String?) -> Unit) {
+    val ids = actions.map { it.id }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ShellGesture.entries.forEach { gesture ->
+            Text(
+                stringResource(gestureName(gesture)),
+                style = MaterialTheme.typography.labelMedium,
+                color = Pal.TextMuted,
+            )
+            Segmented(
+                options = gestureChoices(ids),
+                selected = gestureChoice(panel.actionFor(gesture), ids),
+                label = { id ->
+                    val action = actions.firstOrNull { it.id == id }
+                    if (action == null) stringResource(R.string.gesture_nothing) else stringResource(action.labelRes)
+                },
+                onSelect = { onGesture(gesture, it) },
+            )
+        }
+    }
+}
+
+private fun gestureName(g: ShellGesture): Int = when (g) {
+    ShellGesture.SWIPE_LEFT -> R.string.gesture_swipe_left
+    ShellGesture.SWIPE_RIGHT -> R.string.gesture_swipe_right
 }
 
 /**

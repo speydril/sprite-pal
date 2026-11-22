@@ -4,20 +4,25 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import app.spritepal.data.PetConfig
+import app.spritepal.rear.RearConfig
 import app.spritepal.rear.RearController
-import app.spritepal.rear.ShizukuBridge
+import app.spritepal.rear.RearKit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * Debug-build-only driver, so the system half can be exercised before the settings UI exists:
+ * Debug-build-only driver, so the rear side can be exercised from a computer:
  *
  *   adb shell am broadcast -n app.spritepal/.debug.DebugRearReceiver -a app.spritepal.debug.REAR \
  *       --es cmd <status|grant|start|stop|push|diag|remove-xiaomi|restore-xiaomi> \
  *       [--ei display <id>]   # override the rear display id (persisted; --ei display -1 clears)
  *       [--es config '<json>']
  *
- * Results go to logcat under the tag SpritePal/Debug.
+ * The config is a rear document ({"dimAfterMinutes":5,"gestures":{...},"pages":{"pet":{...}}})
+ * or, as in older notes, the flat creature settings ({"spriteId":"0006","worldScale":4}), which
+ * are read as the default page's. Results go to logcat under the tag SpritePal/Debug.
  */
 class DebugRearReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -27,21 +32,22 @@ class DebugRearReceiver : BroadcastReceiver() {
             RearController.setDebugDisplayId(ctx, id.takeIf { it >= 0 })
             log("display override -> ${id.takeIf { it >= 0 } ?: "cleared"}")
         }
-        val config = intent.getStringExtra("config")?.let { PetConfig.fromJson(it) } ?: RearController.lastConfig(ctx)
+        val config = intent.getStringExtra("config")?.let { RearConfig.fromJson(it, RearKit.registry.defaultPageId) }
+            ?: RearController.savedConfig(ctx)
         when (val cmd = intent.getStringExtra("cmd")) {
             "status" -> log("status: ${RearController.status(ctx)} running=${RearController.running.value}")
-            "grant" -> log("requestPermission -> ${ShizukuBridge.requestPermission()}")
-            "start" -> RearController.start(ctx, config).also { log("start $config") }
+            "grant" -> log("requestPermission -> ${RearController.requestShizukuPermission(ctx)}")
+            "start" -> RearController.start(ctx, config).also { log("start ${config.toJson()}") }
             "stop" -> RearController.stop(ctx).also { log("stop") }
-            "push" -> RearController.pushConfig(ctx, config).also { log("push $config") }
+            "push" -> RearController.pushConfig(ctx, config).also { log("push ${config.toJson()}") }
             "diag", "remove-xiaomi", "restore-xiaomi" -> {
                 val pending = goAsync()
-                RearController.scope.launch {
+                scope.launch {
                     try {
                         when (cmd) {
                             "diag" -> RearController.diagnostics(ctx).lines().forEach { log(it) }
-                            "remove-xiaomi" -> log("remove-xiaomi: ${RearController.removeXiaomiRearApp()}")
-                            else -> log("restore-xiaomi: ${RearController.restoreXiaomiRearApp()}")
+                            "remove-xiaomi" -> log("remove-xiaomi: ${RearController.removeXiaomiRearApp(ctx)}")
+                            else -> log("restore-xiaomi: ${RearController.restoreXiaomiRearApp(ctx)}")
                         }
                     } finally {
                         pending.finish()
@@ -54,4 +60,8 @@ class DebugRearReceiver : BroadcastReceiver() {
     }
 
     private fun log(s: String) = Log.i("SpritePal/Debug", s)
+
+    private companion object {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    }
 }

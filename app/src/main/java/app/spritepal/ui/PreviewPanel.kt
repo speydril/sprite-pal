@@ -32,9 +32,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.spritepal.R
-import app.spritepal.data.PetConfig
+import app.spritepal.feature.pet.PetConfig
+import app.spritepal.feature.pet.view.PetView
 import app.spritepal.rear.RearGeometry
-import app.spritepal.render.PetView
 
 /**
  * The live preview, shaped like the rear panel. The [PetView] is laid out at the rear panel's

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Neutral defaults. An app overrides any of these by defining a string with the same name in its
+     own resources (app resources win over library ones when they are merged). -->
+<resources>
+    <string name="rear_channel_name">Rear screen</string>
+    <string name="rear_status_starting">Starting…</string>
+    <string name="rear_status_on">Showing on the rear screen</string>
+    <string name="rear_status_no_shizuku">Waiting for Shizuku to be started</string>
+    <string name="rear_status_no_permission">Waiting for Shizuku permission</string>
+    <string name="rear_status_trouble">Trying to get back onto the rear screen</string>
+    <string name="rear_status_no_display">Rear screen not found</string>
+    <string name="rear_action_stop">Stop</string>
+    <string name="rear_tile_label">Rear screen</string>
+
+    <!-- Built-in actions (RearAction.labelRes). -->
+    <string name="rear_action_wake">Wake screen</string>
+</resources>

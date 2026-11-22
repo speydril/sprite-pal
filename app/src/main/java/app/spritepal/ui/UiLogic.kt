@@ -1,8 +1,8 @@
 package app.spritepal.ui
 
-import app.spritepal.data.PetConfig
-import app.spritepal.data.SpriteEntry
-import app.spritepal.rear.RearController.SetupStatus
+import app.spritepal.feature.pet.PetConfig
+import app.spritepal.feature.pet.sprites.SpriteEntry
+import app.spritepal.rear.SetupStatus
 import app.spritepal.rear.XiaomiRearAppState
 import app.spritepal.stage.Biome
 
@@ -148,6 +148,18 @@ fun sceneLook(choice: String, autoBiome: Biome?): SceneLook? = when (choice) {
     PetConfig.BACKGROUND_BLACK -> SceneLook.Black
     else -> Biome.fromId(choice)?.let { SceneLook.Scene(it) }
 }
+
+/**
+ * The choices for one gesture row: null ("Nothing") first, then every registered action id in
+ * registry order.
+ */
+fun gestureChoices(actionIds: List<String>): List<String?> = listOf<String?>(null) + actionIds
+
+/**
+ * The choice to mark as picked for a gesture bound to [saved]. An action this build does not
+ * register does nothing when swiped, so it shows as "Nothing".
+ */
+fun gestureChoice(saved: String?, actionIds: List<String>): String? = saved?.takeIf { it in actionIds }
 
 // ------------------------------------------------------------------------------------ setup
 

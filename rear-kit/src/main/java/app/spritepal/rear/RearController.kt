@@ -1,0 +1,164 @@
+package app.spritepal.rear
+
+import android.app.Activity
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.hardware.display.DisplayManager
+import android.os.PowerManager
+import app.spritepal.rear.service.Diagnostics
+import app.spritepal.rear.service.PanelService
+import app.spritepal.rear.service.PanelState
+import app.spritepal.rear.service.RearLog
+import app.spritepal.rear.shell.IRearService
+import app.spritepal.rear.shell.RearUserService
+import app.spritepal.rear.shell.ShizukuBridge
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * The one entry point for a settings UI (main process only).
+ *
+ * [running] is the user's intent ("the panel is on"), persisted across reboots; whether the panel
+ * is actually visible right now is in [diagnostics]. It is loaded from storage by the first call
+ * that takes a Context: call [status] when the settings screen opens.
+ */
+object RearController {
+
+    private val _running = MutableStateFlow(false)
+    val running: StateFlow<Boolean> = _running.asStateFlow()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    @Volatile private var appContext: Context? = null
+
+    fun status(context: Context): SetupStatus {
+        val ctx = sync(context)
+        val dm = ctx.getSystemService(DisplayManager::class.java)
+        val pm = ctx.getSystemService(PowerManager::class.java)
+        val xiaomi = xiaomiRearAppState(ctx)
+        return SetupStatus(
+            shizukuInstalled = ShizukuBridge.isInstalled(ctx),
+            shizukuRunning = ShizukuBridge.isRunning(),
+            shizukuGranted = ShizukuBridge.isGranted(),
+            xiaomiRearAppPresent = xiaomi == XiaomiRearAppState.ACTIVE,
+            notificationsAllowed = ctx.getSystemService(NotificationManager::class.java).areNotificationsEnabled(),
+            batteryUnrestricted = pm.isIgnoringBatteryOptimizations(ctx.packageName),
+            rearDisplayPresent = dm.getDisplay(PanelState.displayId(ctx)) != null,
+            xiaomiRearAppInstalled = xiaomi != XiaomiRearAppState.ABSENT,
+        )
+    }
+
+    /**
+     * Shows Shizuku's permission dialog when Shizuku is running (true: shown, or already
+     * granted); otherwise opens the Shizuku app (if installed) so the user can start it, and
+     * returns false.
+     */
+    fun requestShizukuPermission(context: Context): Boolean {
+        sync(context)
+        if (ShizukuBridge.requestPermission()) return true
+        context.packageManager.getLaunchIntentForPackage(ShizukuBridge.SHIZUKU_PACKAGE)?.let {
+            if (context !is Activity) it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(it) }
+        }
+        return false
+    }
+
+    /** Turn the panel on: persists the choice and lights the rear display (explicit user start). */
+    fun start(context: Context, config: RearConfig) {
+        val ctx = sync(context)
+        PanelState.setOn(ctx, true, config)
+        _running.value = true
+        RearLog.record("start requested")
+        PanelService.start(ctx, wake = true)
+    }
+
+    fun stop(context: Context) {
+        val ctx = sync(context)
+        PanelState.setOn(ctx, false)
+        _running.value = false
+        RearLog.record("stop requested")
+        ctx.sendBroadcast(Intent(RearActivity.ACTION_STOP).setPackage(ctx.packageName))
+        ctx.stopService(Intent(ctx, PanelService::class.java))
+        // If the activity did not finish itself (process frozen, receiver not yet registered),
+        // remove its task from the shell side.
+        // This also undoes a watchdog relaunch that was already in flight when the stop came:
+        // the shell side runs place/ensure/remove one at a time, so the remove queues behind it.
+        scope.launch {
+            delay(1500)
+            if (PanelState.isOn(ctx)) return@launch
+            // Checked again right before the call: binding may have taken a while, and a start
+            // in the meantime must not lose its fresh panel.
+            ShizukuBridge.call(ctx) { if (PanelState.isOn(ctx)) "remove: skipped, started again" else it.removePanel() }
+                .onSuccess { RearLog.record(it) }
+            if (!PanelState.isOn(ctx)) ShizukuBridge.unbind() // no need to keep the shell process around
+        }
+    }
+
+    /** Live update while running; also remembered for the next start / relaunch / tile. */
+    fun pushConfig(context: Context, config: RearConfig) {
+        val ctx = sync(context)
+        PanelState.saveConfig(ctx, config)
+        if (PanelState.isOn(ctx)) {
+            ctx.sendBroadcast(
+                Intent(RearActivity.ACTION_CONFIG).setPackage(ctx.packageName)
+                    .putExtra(RearActivity.EXTRA_CONFIG, config.toJson()),
+            )
+        }
+    }
+
+    /** The last document handed to [start] or [pushConfig] (older saved forms migrated). */
+    fun savedConfig(context: Context): RearConfig = PanelState.savedConfig(sync(context))
+
+    suspend fun removeXiaomiRearApp(context: Context): Result<String> = shell(context) { it.removeXiaomiRearApp() }
+
+    suspend fun restoreXiaomiRearApp(context: Context): Result<String> = shell(context) { it.restoreXiaomiRearApp() }
+
+    /** Plain-text report for copy-to-clipboard. Never throws. */
+    suspend fun diagnostics(context: Context): String = withContext(Dispatchers.Default) {
+        Diagnostics.report(sync(context))
+    }
+
+    /** Debug builds only (no-op otherwise): use display [id] as the rear one; null = default. */
+    fun setDebugDisplayId(context: Context, id: Int?) = PanelState.setDebugDisplayId(sync(context), id)
+
+    /** Loads [running] and hooks Shizuku's "available" event, once per process. */
+    internal fun sync(context: Context): Context {
+        val ctx = context.applicationContext ?: context
+        if (appContext == null) {
+            appContext = ctx
+            _running.value = PanelState.isOn(ctx)
+            ShizukuBridge.onAvailable = {
+                if (PanelState.isOn(ctx)) runCatching { PanelService.check(ctx) }
+            }
+        }
+        return ctx
+    }
+
+    private suspend fun shell(context: Context, block: (IRearService) -> String): Result<String> =
+        ShizukuBridge.call(sync(context), block)
+            .mapCatching { if (it.startsWith("FAILED")) throw IllegalStateException(it) else it }
+            .onSuccess { RearLog.record(it) }
+            .onFailure { RearLog.record("shell call failed: ${it.message}") }
+
+    /**
+     * Active = installed for this user and not suspended, i.e. able to put itself on screen.
+     * MATCH_UNINSTALLED_PACKAGES also finds it after `pm uninstall -k --user 0` (data kept).
+     */
+    private fun xiaomiRearAppState(context: Context): XiaomiRearAppState {
+        val flags = runCatching {
+            context.packageManager.getApplicationInfo(
+                RearUserService.XIAOMI_REAR_APP,
+                PackageManager.ApplicationInfoFlags.of(PackageManager.MATCH_UNINSTALLED_PACKAGES.toLong()),
+            ).flags
+        }.getOrNull()
+        return XiaomiRearAppState.fromFlags(flags)
+    }
+}

@@ -60,9 +60,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.spritepal.R
-import app.spritepal.data.PetConfig
-import app.spritepal.data.SpriteEntry
-import app.spritepal.rear.RearController.SetupStatus
+import app.spritepal.feature.pet.PetConfig
+import app.spritepal.feature.pet.sprites.SpriteEntry
+import app.spritepal.rear.SetupStatus
 import kotlin.math.roundToInt
 
 class HostActions(
@@ -86,7 +86,8 @@ fun SpritePalApp(vm: MainViewModel, host: HostActions) {
 
 @Composable
 private fun MainScreen(vm: MainViewModel, host: HostActions, gridState: LazyGridState, collapse: PreviewCollapse) {
-    val config by vm.config.collectAsStateWithLifecycle()
+    val config by vm.pet.collectAsStateWithLifecycle()
+    val panel by vm.panel.collectAsStateWithLifecycle()
     val favourites by vm.favourites.collectAsStateWithLifecycle()
     val running by vm.running.collectAsStateWithLifecycle()
     val status = vm.status
@@ -155,11 +156,14 @@ private fun MainScreen(vm: MainViewModel, host: HostActions, gridState: LazyGrid
                     Tab.SETTINGS -> full("settings") {
                         SettingsCard(
                             config = config,
+                            panel = panel,
                             creaturePath = selected?.assetPath(shiny = config.shiny, female = config.female),
+                            actions = vm.actions,
                             onScale = vm::setScale,
                             onBackground = vm::setBackground,
                             onDim = vm::setDimAfter,
                             onStayOnWhenLocked = vm::setStayOnWhenLocked,
+                            onGesture = vm::setGesture,
                         )
                     }
                 }

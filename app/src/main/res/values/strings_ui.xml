@@ -117,6 +117,11 @@
     <string name="settings_dim_body">Counts from the last touch on the back screen.</string>
     <string name="dim_never">Never</string>
     <string name="dim_minutes">%1$d min</string>
+    <string name="settings_gestures">Swipes on the back screen</string>
+    <string name="settings_gestures_body">A quick swipe across the back screen, starting away from the creature. A swipe on the creature is still a stroke.</string>
+    <string name="gesture_swipe_left">Swipe left</string>
+    <string name="gesture_swipe_right">Swipe right</string>
+    <string name="gesture_nothing">Nothing</string>
 
     <!-- Diagnostics -->
     <string name="diagnostics_back">Back</string>

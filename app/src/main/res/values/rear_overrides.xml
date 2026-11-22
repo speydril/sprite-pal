@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This app's wording for rear-kit's notification and tile. Same names as the kit's neutral
+     defaults (rear-kit/src/main/res/values/rear_strings.xml), so these win when merged.
+     The paw icon is overridden the same way: res/drawable/rear_ic_status.xml. -->
+<resources>
+    <string name="rear_channel_name">Rear screen pet</string>
+    <string name="rear_status_on">Pet is on the rear screen</string>
+    <string name="rear_status_trouble">Trying to put the pet back on the rear screen</string>
+    <string name="rear_tile_label">Rear pet</string>
+</resources>

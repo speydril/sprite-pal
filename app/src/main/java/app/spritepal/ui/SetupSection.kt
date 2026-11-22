@@ -26,7 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.spritepal.R
-import app.spritepal.rear.RearController.SetupStatus
+import app.spritepal.rear.SetupStatus
 import app.spritepal.rear.XiaomiRearAppState
 
 /** What the setup rows can ask the host activity to do. */

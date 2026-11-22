@@ -7,11 +7,15 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.spritepal.data.ConfigStore
-import app.spritepal.data.PetConfig
-import app.spritepal.data.SpriteCatalog
-import app.spritepal.data.SpriteEntry
+import app.spritepal.feature.pet.PetConfig
+import app.spritepal.feature.pet.sprites.SpriteCatalog
+import app.spritepal.feature.pet.sprites.SpriteEntry
+import app.spritepal.rear.PanelConfig
+import app.spritepal.rear.RearAction
 import app.spritepal.rear.RearController
-import app.spritepal.rear.RearController.SetupStatus
+import app.spritepal.rear.RearKit
+import app.spritepal.rear.SetupStatus
+import app.spritepal.rear.ShellGesture
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -25,15 +29,19 @@ enum class Tab { CREATURE, SETTINGS }
 enum class Transition { STARTING, STOPPING }
 
 /**
- * State for the one screen. Choices go through [ConfigStore] (saved immediately) and are then
- * handed to [RearController.pushConfig], which updates a running pet live and is also what the
- * Quick Settings tile starts from, so it is called whether or not the pet is on.
+ * State for the one screen. Choices go through [ConfigStore] (saved immediately) and the whole
+ * rear document is then handed to [RearController.pushConfig], which updates a running panel
+ * live and is also what the Quick Settings tile starts from, so it is called whether or not the
+ * pet is on.
  */
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
-    private val store = ConfigStore.open(app) { RearController.lastConfig(app) }
+    private val store = ConfigStore.open(app) { RearController.savedConfig(app) }
 
-    val config: StateFlow<PetConfig> = store.config
+    val pet: StateFlow<PetConfig> = store.pet
+    val panel: StateFlow<PanelConfig> = store.panel
+    /** What a gesture can be bound to: every registered action, built-in ones first. */
+    val actions: List<RearAction> = RearKit.registry.actions
     val favourites: StateFlow<Set<String>> = store.favourites
     val running: StateFlow<Boolean> = RearController.running
 
@@ -67,20 +75,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // status() also loads `running` from storage; do it once synchronously so the first
         // frame shows the right button.
         status = runCatching { RearController.status(app) }.getOrNull()
-        RearController.pushConfig(app, config.value)
+        RearController.pushConfig(app, store.rearConfig())
         viewModelScope.launch {
             catalog = withContext(Dispatchers.IO) { runCatching { SpriteCatalog.entries(app) }.getOrDefault(emptyList()) }
             // Warm what the first screen shows: the selected creature's look and scene, then
             // the top of the grid. All off the main thread; the caches are bounded.
             selectedEntry()?.let { e ->
-                val c = config.value
+                val c = pet.value
                 launch { SceneThumbnails.autoBiome(app, e.assetPath(shiny = c.shiny, female = c.female)) }
             }
             SpriteThumbnails.prefetch(app, catalog.take(PREFETCH_THUMBS).map { it.assetPath() })
         }
     }
 
-    fun selectedEntry(): SpriteEntry? = catalog.firstOrNull { it.id == config.value.spriteId }
+    fun selectedEntry(): SpriteEntry? = catalog.firstOrNull { it.id == pet.value.spriteId }
 
     fun refreshStatus() {
         if (statusJob?.isActive == true) return
@@ -92,20 +100,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- choices
 
-    fun select(entry: SpriteEntry) = update { it.withSprite(entry) }
-    fun setShiny(on: Boolean) = update { it.copy(shiny = on) }
-    fun setFemale(on: Boolean) = update { it.copy(female = on) }
-    fun setScale(scale: Int) = update { it.copy(worldScale = scale) }
-    fun setBackground(choice: String) = update { it.copy(background = choice) }
-    fun setDimAfter(minutes: Int) = update { it.copy(dimAfterMinutes = minutes) }
-    fun setStayOnWhenLocked(on: Boolean) = update { it.copy(stayOnWhenLocked = on) }
+    fun select(entry: SpriteEntry) = updatePet { it.withSprite(entry) }
+    fun setShiny(on: Boolean) = updatePet { it.copy(shiny = on) }
+    fun setFemale(on: Boolean) = updatePet { it.copy(female = on) }
+    fun setScale(scale: Int) = updatePet { it.copy(worldScale = scale) }
+    fun setBackground(choice: String) = updatePet { it.copy(background = choice) }
+    fun setDimAfter(minutes: Int) = updatePanel { it.copy(dimAfterMinutes = minutes) }
+    fun setStayOnWhenLocked(on: Boolean) = updatePanel { it.copy(stayOnWhenLocked = on) }
+    fun setGesture(gesture: ShellGesture, actionId: String?) = updatePanel { it.withGesture(gesture, actionId) }
     fun toggleFavourite(id: String) = store.toggleFavourite(id)
 
-    private fun update(transform: (PetConfig) -> PetConfig) {
-        val before = config.value
-        val after = store.update(transform)
-        if (after != before) RearController.pushConfig(getApplication(), after)
+    private fun updatePet(transform: (PetConfig) -> PetConfig) {
+        val before = pet.value
+        if (store.updatePet(transform) != before) push()
     }
+
+    private fun updatePanel(transform: (PanelConfig) -> PanelConfig) {
+        val before = panel.value
+        if (store.updatePanel(transform) != before) push()
+    }
+
+    private fun push() = RearController.pushConfig(getApplication(), store.rearConfig())
 
     // ---- rear
 
@@ -116,7 +131,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             RearController.stop(app)
             Transition.STOPPING
         } else if (startBlocker(status, running = false) == null) {
-            RearController.start(app, config.value)
+            RearController.start(app, store.rearConfig())
             Transition.STARTING
         } else {
             return
@@ -133,7 +148,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         xiaomiBusy = true
         xiaomiError = null
         viewModelScope.launch {
-            val result = if (aside) RearController.removeXiaomiRearApp() else RearController.restoreXiaomiRearApp()
+            val app = getApplication<Application>()
+            val result = if (aside) RearController.removeXiaomiRearApp(app) else RearController.restoreXiaomiRearApp(app)
             xiaomiError = result.exceptionOrNull()?.let { failureText(it) }
             xiaomiBusy = false
             refreshStatus()

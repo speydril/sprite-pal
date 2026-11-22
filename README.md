@@ -94,7 +94,7 @@ Not yet tried on the phone:
 2. **Dimming**: after the "dim after" time the rear should dim, not the front, and a touch should
    bring it back.
 3. **Tilt and face-down**: tilting should slide the creature toward the low side (if it goes the
-   wrong way, the sign in `render/MotionInput.kt` `TiltFilter` is flipped for this hardware), and
+   wrong way, the sign in `feature-pet/…/view/MotionInput.kt` `TiltFilter` is flipped for this hardware), and
    laying the phone rear-down should put it to sleep.
 4. **Shake and charger** reactions.
 5. **Hours later**, is the pet still there? If not, HyperOS froze the app: re-check step 3 of setup.
@@ -125,9 +125,12 @@ Turning around uses the `back/` image; facing the other way is a mirror.
 |---|---|
 | `pet/` | Pure Kotlin. Behaviour (`PetSimImpl`, `Acts`), gestures, pixel warp (`Warp`). All tunables in `PetTuning.kt`. |
 | `stage/` | Pure Kotlin. Draws the whole low-resolution scene into a pixel array: sky, ground, creature, particles. `./gradlew :stage:test` writes snapshot PNGs to `stage/build/snapshots/`. |
-| `app/…/render` | `PetView`: the Android shell around the stage (frame loop, touch, sensors). |
-| `app/…/rear`, `service` | Getting onto the rear display and staying there: Shizuku user service, watchdog service, tile, boot receiver. `RearController` is the one entry point. |
-| `app/…/ui` | The front-screen app. |
+| `rear-kit/` | Getting onto the rear display and staying there, knowing nothing about pets: Shizuku shell service, watchdog, lock relight, tile, boot receiver, the host activity, shell swipes. `RearController` is the one entry point; `RearPage` and `RearAction` are how features plug in. |
+| `feature-pet/` | The creature as a rear page: `PetPage`, `PetView` (frame loop, touch, sensors), the sprite catalog, and the task that packs sprites into the APK. |
+| `app/` | `SpritePalApplication` (registers pages and actions) and the front-screen app. |
+
+`docs/ARCHITECTURE.md` has the process model, the settings document, and how to add a rear page or
+a rear action.
 
 ```bash
 ./gradlew test                      # everything that runs without a device
@@ -140,6 +143,10 @@ Debug builds also accept adb commands, useful with an emulator and a fake second
 adb shell am broadcast -n app.spritepal/.debug.DebugRearReceiver -a app.spritepal.debug.REAR \
     --es cmd start --ei display 2      # also: status | stop | push | diag | grant
 ```
+
+`start` from adb needs battery set to No restrictions (`adb shell dumpsys deviceidle whitelist
++app.spritepal` on an emulator), and Shizuku hands the app its binder only once the app's screen
+has been opened since Shizuku started.
 
 ## Credits
 

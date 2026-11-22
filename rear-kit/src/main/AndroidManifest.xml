@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Merged into the app's manifest. Everything the rear display needs lives here, so an app only
+     has to depend on this module and register its pages (see docs/ARCHITECTURE.md). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- Package visibility: Shizuku (setup state) and Xiaomi's rear launcher (present/moved aside). -->
+    <queries>
+        <package android:name="moe.shizuku.privileged.api" />
+        <package android:name="com.xiaomi.subscreencenter" />
+    </queries>
+
+    <application>
+
+        <!-- HyperOS rejects every activity start aimed at the rear display unless this is on
+             BOTH the application and the activity (found by Magic Rear, MIT). -->
+        <meta-data android:name="miui.rear.policy" android:value="1" />
+        <meta-data android:name="moe.shizuku.client.V3_SUPPORT" android:value="true" />
+
+        <!-- Rear panel host. exported: started by the shell user (uid 2000) via Shizuku, which
+             cannot start non-exported activities; it only shows registered pages, so outside
+             starts are harmless. Own process: sharing one with the front UI made the panel go
+             dark when the app was backgrounded. Its class name is what the shell starts, so it
+             stays app.spritepal.rear.RearActivity. -->
+        <activity
+            android:name=".RearActivity"
+            android:configChanges="density|screenSize|smallestScreenSize|screenLayout|orientation|uiMode|keyboard|keyboardHidden|navigation"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:process=":rear"
+            android:resizeableActivity="true"
+            android:screenOrientation="nosensor"
+            android:taskAffinity="${applicationId}.rear"
+            android:theme="@style/Theme.RearPanel">
+            <meta-data android:name="miui.rear.policy" android:value="1" />
+        </activity>
+
+        <service
+            android:name=".service.PanelService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps a user-chosen companion animation on the phone's rear display and moves it back when the system relocates it." />
+        </service>
+
+        <service
+            android:name=".service.RearTileService"
+            android:exported="true"
+            android:icon="@drawable/rear_ic_status"
+            android:label="@string/rear_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
+        </service>
+
+        <receiver
+            android:name=".service.BootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+    </application>
+</manifest>

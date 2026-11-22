@@ -46,8 +46,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.spritepal.R
-import app.spritepal.data.PetConfig
-import app.spritepal.data.SpriteEntry
+import app.spritepal.feature.pet.PetConfig
+import app.spritepal.feature.pet.sprites.SpriteEntry
 
 /** The selected creature, its favourite star and its look toggles. */
 @Composable

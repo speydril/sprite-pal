@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "claude-sprite-app"
-include(":app", ":pet", ":stage")
+include(":app", ":feature-pet", ":rear-kit", ":pet", ":stage")
