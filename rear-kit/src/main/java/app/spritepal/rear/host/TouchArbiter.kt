@@ -209,7 +209,10 @@ internal class TouchArbiter(var pulls: PullThresholds, swipes: SwipeThresholds) 
      * The finger moved. [canScrollTowardEdge]: what the open sheet's content says now (only
      * asked about for content touches). Returns what the host must do, if anything.
      */
-    fun move(x: Float, y: Float, timeMs: Long, canScrollTowardEdge: Boolean = false): Outcome? {
+    fun move(x: Float, y: Float, timeMs: Long, canScrollTowardEdge: Boolean = false): Outcome? =
+        step(x, y, timeMs, canScrollTowardEdge, lifted = false)
+
+    private fun step(x: Float, y: Float, timeMs: Long, canScrollTowardEdge: Boolean, lifted: Boolean): Outcome? {
         val dx = x - downX
         val dy = y - downY
         if (!moved && (abs(dx) >= pulls.slopPx || abs(dy) >= pulls.slopPx)) {
@@ -221,7 +224,7 @@ internal class TouchArbiter(var pulls: PullThresholds, swipes: SwipeThresholds) 
             horizontal = abs(dx) > abs(dy)
         }
         return when (route) {
-            Route.Page -> pageMove(x, y, dx, dy, timeMs)
+            Route.Page -> pageMove(x, y, dx, dy, timeMs, lifted)
             Route.Sheet -> contentMove(y, dy, canScrollTowardEdge)
             Route.Scrim -> towardEdge(dy).takeIf { moved && !horizontal && it > 0f }
                 ?.let { take(Route.DragSheet(sheetEdge!!), downY) }
@@ -238,7 +241,7 @@ internal class TouchArbiter(var pulls: PullThresholds, swipes: SwipeThresholds) 
 
     /** The finger lifted at ([x], [y]). */
     fun up(x: Float, y: Float, timeMs: Long, canScrollTowardEdge: Boolean = false): Outcome? {
-        val o = move(x, y, timeMs, canScrollTowardEdge)
+        val o = step(x, y, timeMs, canScrollTowardEdge, lifted = true)
         if (o != null) return o
         return when (route) {
             Route.Scrim, Route.Peek -> if (!moved) Outcome.Tap(route) else null
@@ -253,7 +256,7 @@ internal class TouchArbiter(var pulls: PullThresholds, swipes: SwipeThresholds) 
         bottomPull = false
     }
 
-    private fun pageMove(x: Float, y: Float, dx: Float, dy: Float, timeMs: Long): Outcome? {
+    private fun pageMove(x: Float, y: Float, dx: Float, dy: Float, timeMs: Long, lifted: Boolean): Outcome? {
         val heldFirst = if (moved) movedAt - downAt > pulls.holdMs else timeMs - downAt > pulls.holdMs
         if ((moved && horizontal) || heldFirst) {
             // Sideways first, or pressed and held (picking something up): the page's, whatever follows.
@@ -268,7 +271,8 @@ internal class TouchArbiter(var pulls: PullThresholds, swipes: SwipeThresholds) 
             if (ok) return take(Route.DragSheet(SheetEdge.BOTTOM), downY)
             if (claimed && timeMs - downAt > pulls.claimedPullMaxMs) bottomPull = false
         }
-        val g = swipe.move(x, y, timeMs) ?: return null
+        // A flick on something the page claims is only known for one when the finger lifts.
+        val g = (if (lifted) swipe.up(x, y, timeMs) else swipe.move(x, y, timeMs)) ?: return null
         route = Route.Nobody
         return Outcome.Swipe(g)
     }

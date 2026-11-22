@@ -87,14 +87,20 @@ class AlertAndMusicTest {
         assertEquals(Activity.SLEEPING, r.last.activity)
     }
 
-    @Test fun `with music it sways while standing about and hums now and then, staying calm`() {
+    @Test fun `with music it dances while standing about and hums in phrases, staying calm`() {
         val r = Run()
         r.env = Env(music = true)
-        r.run(40f)
+        // Note counts second by second: a phrase is a few notes close together, then a breath.
+        val perSecond = (0 until 40).map { val before = r.count(FxKind.NOTE); r.run(1f); r.count(FxKind.NOTE) - before }
         val standing = r.frames.filter { it.activity in setOf(Activity.IDLE, Activity.LOOKING, Activity.SITTING, Activity.TURNED_AWAY) }
-        assertTrue(standing.any { it.pose.leanPx == 1 } && standing.any { it.pose.leanPx == -1 }, "sways both ways")
-        val notes = r.count(FxKind.NOTE)
-        assertTrue(notes in 2..7, "a note now and then, got $notes in 40 s")
+        val sway = PetTuning.MUSIC_SWAY_PX
+        assertTrue(standing.any { it.pose.leanPx == sway } && standing.any { it.pose.leanPx == -sway }, "sways both ways")
+        assertTrue(standing.filter { it.pose.leanPx != 0 }.all { it.pose.breath == -1 }, "dips with each lean")
+        assertTrue(perSecond.sum() >= 15, "hums a lot, got ${perSecond.sum()} notes in 40 s")
+        assertTrue(perSecond.any { it >= 2 }, "notes come close together in a phrase: $perSecond")
+        assertTrue(perSecond.any { it == 0 }, "and there are breaths between phrases: $perSecond")
+        assertTrue(perSecond.all { it <= 4 }, "never a flood: $perSecond")
+        assertTrue(r.frames.none { it.activity == Activity.EXCITED || it.activity == Activity.HAPPY }, "stays calm")
     }
 
     @Test fun `without music there is no sway or humming, and none while asleep`() {

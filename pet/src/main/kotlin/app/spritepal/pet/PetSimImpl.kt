@@ -34,7 +34,10 @@ internal class PetSimImpl(seed: Long) : PetSim {
     /** The surroundings of the last step, for events that depend on them (night, face down). */
     private var lastEnv = Env()
     /** Seconds until the next hummed note while music plays. */
-    private var noteIn = PetTuning.MUSIC_NOTE_MIN_SEC / 2f
+    private var noteIn = PetTuning.MUSIC_REST_MIN_SEC
+    /** Notes still to come in the phrase being hummed, and how many it has had. */
+    private var phraseLeft = 0
+    private var phraseSung = 0
 
     override fun reset(area: PlayArea, front: SpriteInfo, back: SpriteInfo?) {
         val old = pet
@@ -163,23 +166,33 @@ internal class PetSimImpl(seed: Long) : PetSim {
     }
 
     /**
-     * Music playing: while standing about (not walking, sleeping or reacting) it sways a pixel
-     * either way and hums a note now and then. Still a calm activity, so the host's frame
-     * pacing stays at its resting rate.
+     * Music playing: an awake, calm pet hums along in phrases, a few notes on the beat, each
+     * starting at its own height like a tune, then a breath. Standing about it also dances: it
+     * leans one way and the other and dips a row with each lean. Still a calm activity, so the
+     * host's frame pacing stays at its resting rate.
      */
     private fun groove(p: Pet, current: Act, dt: Float) {
-        if (!current.calm || current is WalkAct || current is SleepAct) return
-        val phase = (now / PetTuning.MUSIC_SWAY_SEC) % 1f
-        p.lean = when ((phase * 4f).toInt()) {
-            1 -> 1
-            3 -> -1
-            else -> 0
+        if (!current.calm || current is SleepAct) return
+        if (current !is WalkAct) {
+            when (((now / PetTuning.MUSIC_SWAY_SEC) % 1f * 4f).toInt()) {
+                1 -> { p.lean = PetTuning.MUSIC_SWAY_PX; p.breath = -1 }
+                3 -> { p.lean = -PetTuning.MUSIC_SWAY_PX; p.breath = -1 }
+            }
         }
         noteIn -= dt
-        if (noteIn <= 0f) {
-            noteIn = p.rng.range(PetTuning.MUSIC_NOTE_MIN_SEC, PetTuning.MUSIC_NOTE_MAX_SEC)
-            p.emitAtHead(FxKind.NOTE, -p.facing * p.boxW * 0.3f)
+        if (noteIn > 0f) return
+        if (phraseLeft == 0) {
+            phraseLeft = PetTuning.MUSIC_PHRASE_MIN_NOTES + p.rng.int(PetTuning.MUSIC_PHRASE_MAX_NOTES - PetTuning.MUSIC_PHRASE_MIN_NOTES + 1)
+            phraseSung = 0
         }
+        // Notes leave on alternate sides of the head, each a little further out than the last.
+        val side = if (phraseSung % 2 == 0) -p.facing else p.facing
+        val tune = PetTuning.MUSIC_TUNE_PX
+        p.emitAtHead(FxKind.NOTE, side * p.boxW * (0.25f + 0.05f * phraseSung), -tune[phraseSung % tune.size].toFloat())
+        phraseSung++
+        phraseLeft--
+        noteIn = if (phraseLeft > 0) PetTuning.MUSIC_NOTE_GAP_SEC
+        else p.rng.range(PetTuning.MUSIC_REST_MIN_SEC, PetTuning.MUSIC_REST_MAX_SEC)
     }
 
     /** Sleep, tilt and burn-in care: the reasons a calm activity gets replaced. */

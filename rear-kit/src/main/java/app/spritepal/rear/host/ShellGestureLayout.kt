@@ -53,6 +53,12 @@ internal class ShellGestureLayout(
     /** Who gets the events of the touch in progress; null: nobody (the host has it, or no one). */
     private var target: View? = null
 
+    // Where and how the touch in progress began, for the note about a flick that was not a swipe.
+    private var downX = 0f
+    private var downY = 0f
+    private var downAt = 0L
+    private var downClaim = ""
+
     /** The page view that is showing, or sliding in. */
     private var shown: View? = null
 
@@ -232,6 +238,14 @@ internal class ShellGestureLayout(
                 pageExclusive = onPage && claimsExclusively(x, y),
             )
         }
+        downX = x
+        downY = y
+        downAt = ev.eventTime
+        downClaim = when {
+            ctx.pageExclusive -> "exclusively claimed"
+            ctx.pageClaims -> "claimed"
+            else -> "free"
+        }
         val route = arbiter.down(x, y, ev.eventTime, ctx)
         // A touch that may become a pull: build the sheet now, while the finger travels the slop.
         arbiter.pullCandidates.forEach { sheets.slotAt(it)?.prepare() }
@@ -263,7 +277,10 @@ internal class ShellGestureLayout(
         val y = ev.getY(i)
         velocity.add(ev.eventTime, y)
         val wasPeek = arbiter.route == Route.Peek
-        arbiter.up(x, y, ev.eventTime, canScrollTowardEdge())?.let { outcome(it) }
+        val wasPage = arbiter.route == Route.Page
+        val result = arbiter.up(x, y, ev.eventTime, canScrollTowardEdge())
+        result?.let { outcome(it) }
+        if (wasPage && result == null) noteMissedFlick(x, y, ev.eventTime)
         when (val r = arbiter.route) {
             is Route.DragSheet -> sheets.slotAt(r.edge)?.let { s ->
                 s.dragTo(y)
@@ -276,6 +293,17 @@ internal class ShellGestureLayout(
         target = null
         pointerId = INVALID_POINTER
         sheets.discardPrepared()
+    }
+
+    /**
+     * A sideways movement on the page that was not taken for a swipe: one line in the log, with
+     * its measure, so the thresholds can be set from what a real thumb does.
+     */
+    private fun noteMissedFlick(x: Float, y: Float, timeMs: Long) {
+        val dx = (x - downX) / density
+        val dy = (y - downY) / density
+        if (kotlin.math.abs(dx) < MISSED_FLICK_NOTE_DP) return
+        Log.i(TAG, "no swipe: ${dx.toInt()} dp sideways, ${dy.toInt()} dp down, ${timeMs - downAt} ms, touch $downClaim")
     }
 
     private fun onCancel(ev: MotionEvent) {
@@ -410,6 +438,7 @@ internal class ShellGestureLayout(
     private companion object {
         const val TAG = "SpritePal/Rear"
         const val INVALID_POINTER = -1
+        const val MISSED_FLICK_NOTE_DP = 20f
         const val SLIDE_MS = 180L
         /** One page of the deck taking another's place. */
         const val PAGE_MS = 260L

@@ -92,10 +92,19 @@ object PetTuning {
     const val STIR_SCALE_Y = 0.86f
 
     // Music (Env.music)
-    /** One full sway left and right; lean goes 0, 1, 0, -1 px over it. */
-    const val MUSIC_SWAY_SEC = 2.4f
-    const val MUSIC_NOTE_MIN_SEC = 7f
-    const val MUSIC_NOTE_MAX_SEC = 12f
+    /** One full sway left and right: upright, leaning one way with a dip, upright, the other way. */
+    const val MUSIC_SWAY_SEC = 1.6f
+    const val MUSIC_SWAY_PX = 2
+    /** It hums in phrases: this many notes... */
+    const val MUSIC_PHRASE_MIN_NOTES = 3
+    const val MUSIC_PHRASE_MAX_NOTES = 5
+    /** ...one on every beat of the sway... */
+    const val MUSIC_NOTE_GAP_SEC = MUSIC_SWAY_SEC / 4f
+    /** ...then a breath before the next phrase. */
+    const val MUSIC_REST_MIN_SEC = 1.6f
+    const val MUSIC_REST_MAX_SEC = 3.2f
+    /** How far above the head each note of a phrase starts, px: the tune's ups and downs. */
+    val MUSIC_TUNE_PX = intArrayOf(0, 5, 2, 7, 4)
     const val ANNOY_TAPS = 4
     const val ANNOY_WINDOW_SEC = 2f
     const val ANNOY_SEC = 0.8f

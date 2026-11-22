@@ -11,22 +11,25 @@ internal data class SwipeThresholds(
     val maxDurationMs: Long = MAX_DURATION_MS,
     /** ...and at least this many times further sideways than up or down. */
     val minHorizontalRatio: Float = MIN_HORIZONTAL_RATIO,
-    /** A touch the page claims must travel this many times further to count... */
-    val claimedDistanceFactor: Float = CLAIMED_DISTANCE_FACTOR,
-    /** ...in at most this long... */
+    /** A touch the page claims must have travelled this far sideways when the finger lifts... */
+    val claimedMinDistancePx: Float,
+    /** ...which must be within this long after it touched down... */
     val claimedMaxDurationMs: Long = CLAIMED_MAX_DURATION_MS,
     /** ...and this much straighter. */
     val claimedMinHorizontalRatio: Float = CLAIMED_MIN_HORIZONTAL_RATIO,
 ) {
     companion object {
-        const val MIN_DISTANCE_DP = 64f
-        const val MAX_DURATION_MS = 400L
-        const val MIN_HORIZONTAL_RATIO = 2f
-        const val CLAIMED_DISTANCE_FACTOR = 2f
-        const val CLAIMED_MAX_DURATION_MS = 250L
-        const val CLAIMED_MIN_HORIZONTAL_RATIO = 3f
+        const val MIN_DISTANCE_DP = 40f
+        const val MAX_DURATION_MS = 500L
+        const val MIN_HORIZONTAL_RATIO = 1.5f
+        const val CLAIMED_MIN_DISTANCE_DP = 56f
+        const val CLAIMED_MAX_DURATION_MS = 300L
+        const val CLAIMED_MIN_HORIZONTAL_RATIO = 2f
 
-        fun forDensity(density: Float) = SwipeThresholds(minDistancePx = MIN_DISTANCE_DP * density)
+        fun forDensity(density: Float) = SwipeThresholds(
+            minDistancePx = MIN_DISTANCE_DP * density,
+            claimedMinDistancePx = CLAIMED_MIN_DISTANCE_DP * density,
+        )
     }
 }
 
@@ -39,13 +42,16 @@ internal data class SwipeThresholds(
  * there are not ours. A tap never travels far enough; a slow drag runs out of time; a second
  * finger ends the attempt.
  *
- * A touch that starts where the page claims it can still be a swipe, but only as a decisive
- * flick: twice as far, in a quarter of a second, and straighter. Excluding claimed touches
- * outright left nowhere to swipe: on the phone a creature at its largest size fills nearly the
- * whole area beside the lenses. A rub or a press-and-hold never moves that far that fast.
+ * The thresholds are a thumb's flick on a three-inch screen, not a stroke across a phone: on the
+ * owner's phone, flicks 70 to 270 ms long were all missed by the first, stricter set (64 dp, and
+ * 128 dp on the creature, which at its largest fills most of the area beside the lenses).
  *
- * A touch the page claims exclusively (a modal panel of its own, where a quick sideways flick
- * means something there) is never a swipe at all.
+ * A touch that starts where the page claims it can still be a swipe, but it is judged only when
+ * the finger lifts: a quick flick and off is a swipe; a rub goes back and forth and a
+ * press-and-hold stays down, and both are long over the time by then.
+ *
+ * A touch the page claims exclusively (a progress bar that is scrubbed, where a quick sideways
+ * drag means something) is never a swipe at all.
  *
  * Directions are as seen on the rear display: [ShellGesture.SWIPE_LEFT] moves the finger left.
  */
@@ -77,26 +83,37 @@ internal class SwipeRecognizer(var thresholds: SwipeThresholds) {
         downAtMs = timeMs
     }
 
-    /** The finger moved. Returns the gesture the moment it is recognised (once per touch). */
+    /**
+     * The finger moved. Returns the gesture the moment it is recognised (once per touch); a
+     * touch the page claims is never recognised here, only in [up].
+     */
     fun move(x: Float, y: Float, timeMs: Long): ShellGesture? {
         if (!tracking) return null
         val t = thresholds
-        val maxDuration = if (claimed) t.claimedMaxDurationMs else t.maxDurationMs
-        if (timeMs - downAtMs > maxDuration) {
-            tracking = false // too slow: a drag
+        if (timeMs - downAtMs > (if (claimed) t.claimedMaxDurationMs else t.maxDurationMs)) {
+            tracking = false // too slow: a drag, a rub, a hold
             return null
         }
-        val minDistance = if (claimed) t.minDistancePx * t.claimedDistanceFactor else t.minDistancePx
-        val minRatio = if (claimed) t.claimedMinHorizontalRatio else t.minHorizontalRatio
+        if (claimed) return null
+        return judge(x, y, t.minDistancePx, t.minHorizontalRatio)
+    }
+
+    /** The finger lifted at ([x], [y]): the last chance to recognise it. */
+    fun up(x: Float, y: Float, timeMs: Long): ShellGesture? {
+        val g = move(x, y, timeMs)
+        val t = thresholds
+        val late = if (g == null && tracking && claimed) judge(x, y, t.claimedMinDistancePx, t.claimedMinHorizontalRatio) else null
+        tracking = false
+        return g ?: late
+    }
+
+    private fun judge(x: Float, y: Float, minDistance: Float, minRatio: Float): ShellGesture? {
         val dx = x - downX
         val dy = y - downY
         if (abs(dx) < minDistance || abs(dx) < minRatio * abs(dy)) return null
         tracking = false
         return if (dx < 0) ShellGesture.SWIPE_LEFT else ShellGesture.SWIPE_RIGHT
     }
-
-    /** The finger lifted at ([x], [y]): the last chance to recognise it. */
-    fun up(x: Float, y: Float, timeMs: Long): ShellGesture? = move(x, y, timeMs).also { tracking = false }
 
     /** Cancelled, or a second finger came down: this touch is not a swipe. */
     fun abandon() {

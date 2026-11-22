@@ -51,7 +51,7 @@ class RearLaunchConfigTest {
 }
 
 class SwipeRecognizerTest {
-    // 64 dp at density 2.8 (the fake rear screen's 450 dpi): about 179 px.
+    // At density 2.8 (the fake rear screen's 450 dpi): 40 dp is 112 px, 56 dp about 157 px.
     private val t = SwipeThresholds.forDensity(2.8f)
     private val w = 904
     private val h = 572
@@ -75,9 +75,10 @@ class SwipeRecognizerTest {
     }
 
     @Test fun `thresholds live in one place and scale with density`() {
-        assertEquals(64f * 2.8f, t.minDistancePx, 0.01f)
+        assertEquals(40f * 2.8f, t.minDistancePx, 0.01f)
+        assertEquals(56f * 2.8f, t.claimedMinDistancePx, 0.01f)
         assertEquals(SwipeThresholds.MAX_DURATION_MS, t.maxDurationMs)
-        assertEquals(2f, t.minHorizontalRatio)
+        assertEquals(1.5f, t.minHorizontalRatio)
     }
 
     @Test fun `quick horizontal swipes in both directions`() {
@@ -89,7 +90,7 @@ class SwipeRecognizerTest {
         val r = recognizer()
         r.down(400f, 300f, 0L, claimedByPage = false)
         assertNull(r.move(500f, 300f, 50L))
-        assertEquals(ShellGesture.SWIPE_RIGHT, r.move(600f, 300f, 100L))
+        assertEquals(ShellGesture.SWIPE_RIGHT, r.move(520f, 300f, 100L))
         assertNull(r.move(700f, 300f, 150L))
         assertNull(r.up(750f, 300f, 200L))
     }
@@ -97,10 +98,12 @@ class SwipeRecognizerTest {
     @Test fun `a tap or a short flick is not a swipe`() {
         assertNull(swipe(recognizer(), 500f, 300f, 502f, 301f, ms = 80, steps = 2))
         assertNull(swipe(recognizer(), 500f, 300f, 600f, 300f, ms = 100))
+        // A thumb's flick as measured on the phone: a third of the free column in 130 ms.
+        assertEquals(ShellGesture.SWIPE_RIGHT, swipe(recognizer(), 500f, 300f, 680f, 250f, ms = 130))
     }
 
     @Test fun `a slow drag is left to the page`() {
-        assertNull(swipe(recognizer(), 700f, 300f, 300f, 300f, ms = 900))
+        assertNull(swipe(recognizer(), 700f, 300f, 300f, 300f, ms = 3_000))
         // Covers the distance only after the time is up.
         val r = recognizer()
         r.down(700f, 300f, 0L, claimedByPage = false)
@@ -110,21 +113,30 @@ class SwipeRecognizerTest {
 
     @Test fun `mostly vertical or diagonal is not a horizontal swipe`() {
         assertNull(swipe(recognizer(), 500f, 100f, 520f, 450f, ms = 200))
-        assertNull(swipe(recognizer(), 400f, 100f, 650f, 300f, ms = 200)) // dx 250 < 2 * dy 200
+        assertNull(swipe(recognizer(), 400f, 100f, 650f, 300f, ms = 200)) // dx 250 < 1.5 * dy 200
     }
 
-    @Test fun `a decisive flick is a swipe even on a touch the page claims`() {
-        // 400 px (over twice the plain distance) in 150 ms, dead level.
-        assertEquals(ShellGesture.SWIPE_LEFT, swipe(recognizer(), 700f, 300f, 300f, 300f, ms = 150, claimed = true))
+    @Test fun `a quick flick and off is a swipe even on a touch the page claims, judged at the lift`() {
+        val r = recognizer()
+        r.down(700f, 300f, 0L, claimedByPage = true)
+        assertNull("not while the finger is down: it may yet turn back", r.move(450f, 300f, 100L))
+        assertEquals(ShellGesture.SWIPE_LEFT, r.up(450f, 300f, 130L))
+        // A thumb's flick across the creature, as measured on the phone.
+        assertEquals(ShellGesture.SWIPE_RIGHT, swipe(recognizer(), 400f, 300f, 580f, 270f, ms = 200, claimed = true))
     }
 
-    @Test fun `a rub or a short swipe on a claimed touch stays with the page`() {
+    @Test fun `a rub, a short or a slanted swipe on a claimed touch stays with the page`() {
         // Far enough for an unclaimed swipe, not for a claimed one.
-        assertNull(swipe(recognizer(), 700f, 300f, 460f, 300f, ms = 150, claimed = true))
-        // Far enough, but as slow as an ordinary swipe is allowed to be.
+        assertNull(swipe(recognizer(), 700f, 300f, 570f, 300f, ms = 150, claimed = true))
+        // Far enough, but the finger stayed down as long as a rub does.
         assertNull(swipe(recognizer(), 700f, 300f, 300f, 300f, ms = 350, claimed = true))
         // Far and fast, but slanted.
-        assertNull(swipe(recognizer(), 700f, 300f, 300f, 140f, ms = 150, claimed = true))
+        assertNull(swipe(recognizer(), 700f, 300f, 400f, 120f, ms = 150, claimed = true))
+        // A rub: across and back again, ending where it began.
+        val r = recognizer()
+        r.down(500f, 300f, 0L, claimedByPage = true)
+        assertNull(r.move(700f, 300f, 120L))
+        assertNull(r.up(510f, 300f, 240L))
     }
 
     @Test fun `a press and hold then a throw on a claimed touch is not a swipe`() {
