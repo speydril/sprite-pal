@@ -43,7 +43,7 @@ Inside `:rear-kit`:
   class name the shell starts and which therefore never moves;
 - `host/`: runs in the `:rear` process beside `RearActivity` (window flags, dimming; the root view
   `ShellGestureLayout`, which routes every touch through `TouchArbiter`; `SheetLayer` with the
-  sheets, handles and the peek card; `SheetPhysics`; the glass: `PageFrame`, `GlassFrame`);
+  sheets and the peek card; the deck of pages: `Deck`, `PageDeck`; `SheetPhysics`; the glass: `PageFrame`, `GlassFrame`);
 - `service/`: runs in the main process (`PanelService` and the watchdog, lock relight and action
   runner it hosts; saved state, log, diagnostics, tile, boot receiver);
 - `signals/`: runs in the main process: the notification listener, the media session watcher,
@@ -308,13 +308,11 @@ interface RearSheetInstance {
     fun onViewDestroyed() {}
     fun onOpened() {}; fun onClosed() {}
     fun canScrollTowardEdge(): Boolean = false    // a list not at its end keeps the drag, then hands it over
-    fun createHandleView(context: Context): View? = null   // a control shown at the edge while closed
     fun onPeekGone() {}
     fun onDestroy() {}
 }
 interface RearSheetHost : RearHost {
     fun open(); fun close(); val isOpen: Boolean
-    fun setHandleShown(shown: Boolean)
     fun peek(durationMs: Long, content: (Context) -> View): Boolean   // false: cannot show now
     fun withdrawPeek()
 }
@@ -488,8 +486,8 @@ makes a debug build open Settings as a stand-in (release builds ignore the prope
      in `onViewDestroyed`;
    - keep touch targets out of the system's bottom strip (`geometry.bottomStripPx`) and at least
      48 dp; return `canScrollTowardEdge()` true while a list of yours would scroll toward the edge;
-   - close yourself with `host.close()` when there is nothing left to show; use `host.peek` and
-     `host.setHandleShown` if the sheet has something to announce or a control to keep at hand.
+   - close yourself with `host.close()` when there is nothing left to show; use `host.peek` if
+     the sheet has something to announce.
 2. Register it in `app/src/main/java/app/spritepal/SpritePalApplication.kt`:
    `RearKit.registry.register(MySheet())`.
 
