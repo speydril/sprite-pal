@@ -44,8 +44,9 @@ fun interface SpriteDrawer {
  * Layers, back to front: cached scenery for the style's [Biome] (sky bands, sun/moon, scenery
  * layers, ground), twinkling stars, the biome's ambient motion, the creature's shadow, the
  * creature, particles, the [Hud] (clock, notification tray, now-playing strip, bubble: in front,
- * so a big creature never hides the time); then a stepped night-light dim while asleep, which
- * dims the HUD with everything else. Nothing is allocated
+ * so a big creature never hides the time; the notification list over all of it, with the rest
+ * dimmed a step); then a stepped night-light dim while asleep, which dims the HUD with
+ * everything else. Nothing is allocated
  * per frame while the HUD stays the same.
  *
  * Everything that moves on its own (stars, ambient motion) is a pure function of a slow tick
@@ -91,6 +92,12 @@ class Stage internal constructor(
 
     // HUD: layout for the current screen, and the painter with its cached composites.
     private var hudMetrics = HudMetrics()
+    /**
+     * Where the notification tray was last drawn, world pixels (burn-in drift included); null
+     * when it was not. The host makes it a touch target with [HudLayout.touchTarget].
+     */
+    val hudTrayRect: HudRect? get() = hud.trayRect
+
     /** Where HUD parts go on this stage; the host uses it for touch targets and to size what it renders. */
     var hudLayout = HudLayout(width, height, floorY, hudMetrics)
         private set
@@ -285,6 +292,7 @@ class Stage internal constructor(
         particles.draw(pixels, width, height)
         this.hud.drawClock(pixels, hud.clock, hudLayout, hour, driftDx, driftDy)
         this.hud.drawOverlays(pixels, hud, hudLayout, footX, headTop, boxW, driftDx, driftDy)
+        hud.list?.let { this.hud.drawList(pixels, it, hudLayout) }
         stepDim(dt, asleep)
         if (dimLevel > 0) applyDim()
     }

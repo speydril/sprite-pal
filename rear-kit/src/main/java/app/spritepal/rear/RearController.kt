@@ -150,12 +150,12 @@ object RearController {
     /**
      * Run the registered [RearAction] [actionId] as a gesture would, minus the page's feedback.
      * Skipped (and logged) when it is unknown or unavailable, the panel is off or Shizuku is not
-     * ready.
+     * ready. [argument] travels as a page's would (see [RearHost.requestAction]).
      */
-    fun runAction(context: Context, actionId: String) {
+    fun runAction(context: Context, actionId: String, argument: String? = null) {
         val ctx = sync(context)
         RearLog.record("action $actionId requested from the main process")
-        runCatching { PanelService.requestAction(ctx, actionId) }
+        runCatching { PanelService.requestAction(ctx, actionId, argument) }
             .onFailure { RearLog.record("action $actionId: could not reach the panel service: $it") }
     }
 

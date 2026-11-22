@@ -39,7 +39,7 @@ class RearActivity : Activity() {
     private val host = object : RearHost {
         override val context: Context get() = this@RearActivity
         override fun onUserActivity() = onActivity()
-        override fun requestAction(actionId: String) = this@RearActivity.requestAction(actionId)
+        override fun requestAction(actionId: String, argument: String?) = this@RearActivity.requestAction(actionId, argument)
     }
 
     private val receiver = object : BroadcastReceiver() {
@@ -57,7 +57,12 @@ class RearActivity : Activity() {
         RearWindow.setUp(this)
         RearWindow.applyDisplayPolicy(window, display)
         dimmer = Dimmer(window) { page?.onDimmed(it) }
-        shell = ShellGestureLayout(this, claims = { x, y -> page?.claimsTouch(x, y) == true }, onGesture = ::onShellGesture)
+        shell = ShellGestureLayout(
+            this,
+            claims = { x, y -> page?.claimsTouch(x, y) == true },
+            claimsExclusively = { x, y -> page?.claimsTouchExclusively(x, y) == true },
+            onGesture = ::onShellGesture,
+        )
         setContentView(shell)
         registerReceiver(receiver, IntentFilter().apply {
             addAction(ACTION_CONFIG)
@@ -182,8 +187,8 @@ class RearActivity : Activity() {
         }
     }
 
-    private fun requestAction(actionId: String) {
-        runCatching { PanelService.requestAction(this, actionId) }
+    private fun requestAction(actionId: String, argument: String? = null) {
+        runCatching { PanelService.requestAction(this, actionId, argument) }
             .onFailure { Log.w(TAG, "could not ask for action $actionId: $it") }
     }
 

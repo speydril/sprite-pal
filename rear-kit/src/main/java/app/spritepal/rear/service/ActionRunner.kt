@@ -21,14 +21,37 @@ internal object ActionDispatch {
     /**
      * [action] is what the registry has under the requested id (null: nothing); [available] what
      * its [RearAction.isAvailable] says. [shellReady] matters only for actions that
-     * [RearAction.needsShell].
+     * [RearAction.needsShell]. [argument] came across the process boundary with the request; a
+     * bad one ([argumentOk]) refuses the whole request rather than running it without.
      */
-    fun decide(action: RearAction?, available: Boolean, panelOn: Boolean, shellReady: Boolean): Decision = when {
+    fun decide(action: RearAction?, available: Boolean, panelOn: Boolean, shellReady: Boolean, argument: String? = null): Decision = when {
         action == null -> Decision.Skip("unknown action")
+        !argumentOk(argument) -> Decision.Skip("refused, bad argument")
         !available -> Decision.Skip("skipped, not available on this device")
         !panelOn -> Decision.Skip("skipped, the panel is off")
         !shellReady && action.needsShell -> Decision.Skip("skipped, Shizuku is not ready")
         else -> Decision.Run(action)
+    }
+
+    /**
+     * None, or 1..[RearAction.MAX_ARGUMENT_LENGTH] characters, not blank, without control
+     * characters or a broken surrogate pair. Anything else did not come from a page asking
+     * properly.
+     */
+    fun argumentOk(argument: String?): Boolean {
+        if (argument == null) return true
+        if (argument.isEmpty() || argument.length > RearAction.MAX_ARGUMENT_LENGTH || argument.isBlank()) return false
+        var i = 0
+        while (i < argument.length) {
+            val c = argument[i]
+            when {
+                Character.isISOControl(c) -> return false
+                Character.isHighSurrogate(c) -> if (i + 1 < argument.length && Character.isLowSurrogate(argument[i + 1])) i++ else return false
+                Character.isLowSurrogate(c) -> return false
+            }
+            i++
+        }
+        return true
     }
 }
 
@@ -55,14 +78,15 @@ internal class ActionRunner(private val context: Context, private val watchdog: 
         }
     }
 
-    suspend fun run(id: String) = mutex.withLock {
+    /** Runs [id] with [argument] (as received; checked here). The argument is never logged. */
+    suspend fun run(id: String, argument: String? = null) = mutex.withLock {
         val action = RearKit.registry.action(id)
         val available = action != null && runCatching { action.isAvailable(context) }.getOrDefault(false)
-        val decision = ActionDispatch.decide(action, available, PanelState.isOn(context), ShizukuBridge.isGranted())
+        val decision = ActionDispatch.decide(action, available, PanelState.isOn(context), ShizukuBridge.isGranted(), argument)
         val outcome = when (decision) {
             is ActionDispatch.Decision.Skip -> decision.reason
             is ActionDispatch.Decision.Run -> try {
-                decision.action.run(scope)
+                decision.action.run(scope, argument)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

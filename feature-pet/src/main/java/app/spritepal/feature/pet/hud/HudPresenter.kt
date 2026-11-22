@@ -8,6 +8,8 @@ import app.spritepal.stage.HudBubble
 import app.spritepal.stage.HudButton
 import app.spritepal.stage.HudColors
 import app.spritepal.stage.HudLayout
+import app.spritepal.stage.HudList
+import app.spritepal.stage.HudListRow
 import app.spritepal.stage.HudStrip
 import app.spritepal.stage.HudTray
 import app.spritepal.stage.PixelFont
@@ -35,11 +37,15 @@ object PixelFontArt : HudArt {
  * Decides what the HUD shows, from the latest [RearSignals] and the time: the clock; a bubble
  * for a notification that just alerted, for [BUBBLE_MS], after which it rests as an icon in the
  * tray until dismissed on the phone; the now-playing strip while music plays and for
- * [PAUSE_LINGER_MS] after it pauses, with a once-through marquee and press feedback. Pure: time
- * comes in as arguments, text is drawn through [art], so it is unit-tested on the JVM. The
- * result is a [Hud] value; an equal one means nothing to redraw.
+ * [PAUSE_LINGER_MS] after it pauses, with a once-through marquee and press feedback; the
+ * notification [list] that opens from the tray (while it shows, nothing bubbles and the tray
+ * steps aside). Pure: time comes in as arguments, text is drawn through [art], so it is
+ * unit-tested on the JVM. The result is a [Hud] value; an equal one means nothing to redraw.
  */
 class HudPresenter(private val art: HudArt) {
+
+    /** The notification list: its touches go straight to it (see [NotificationList]). */
+    val list = NotificationList()
 
     private var signals = RearSignals.NONE
     private var layout: HudLayout? = null
@@ -86,6 +92,7 @@ class HudPresenter(private val art: HudArt) {
     fun setLayout(l: HudLayout) {
         if (l === layout) return
         layout = l
+        list.setLayout(l)
         icons.clear()
         labels.clear()
         stripKey = null
@@ -94,11 +101,13 @@ class HudPresenter(private val art: HudArt) {
     /**
      * New signals at [nowMs]. Returns true when a notification just alerted (the pet may perk
      * up); [side] is where its bubble goes (+1 right of the head, -1 left). Notifications present
-     * when the page first hears of them never bubble.
+     * when the page first hears of them never bubble, nor do ones arriving while the list shows
+     * (they appear at its top).
      */
     fun setSignals(s: RearSignals, nowMs: Long, side: Int): Boolean {
         signals = s
         val items = s.notifications
+        list.setItems(items, nowMs)
         var alert = false
         if (!seeded) {
             items.forEach { seen[it.key] = it.alertTime }
@@ -107,9 +116,11 @@ class HudPresenter(private val art: HudArt) {
             val fresh = items.filter { it.alertTime > (seen[it.key] ?: Long.MIN_VALUE) }
             items.forEach { seen[it.key] = max(seen[it.key] ?: Long.MIN_VALUE, it.alertTime) }
             fresh.maxByOrNull { it.alertTime }?.let { newest ->
-                bubbleKey = newest.key
-                bubbleUntil = nowMs + BUBBLE_MS
-                bubbleSide = if (side < 0) -1 else 1
+                if (!list.visible(nowMs)) {
+                    bubbleKey = newest.key
+                    bubbleUntil = nowMs + BUBBLE_MS
+                    bubbleSide = if (side < 0) -1 else 1
+                }
                 alert = true
             }
         }
@@ -176,23 +187,60 @@ class HudPresenter(private val art: HudArt) {
 
     // ---- the frame
 
-    /** What the HUD shows at [nowMs], local time [hour]:[minute] on [date]. */
-    fun hud(nowMs: Long, hour: Int, minute: Int, date: LocalDate): Hud {
+    /**
+     * What the HUD shows at [nowMs], local time [hour]:[minute] on [date]; [wallMs] is the wall
+     * clock (epoch ms), for the list's "5 min".
+     */
+    fun hud(nowMs: Long, hour: Int, minute: Int, date: LocalDate, wallMs: Long = 0L): Hud {
         val clock = signals.clock?.let { ClockText.clock(hour, minute, date, it.use24Hour) }
         val l = layout ?: return Hud(clock = clock)
-        val items = signals.notifications
+        // Swiped away in the list: gone from the tray too, while the phone catches up.
+        val items = signals.notifications.filter { !list.isHidden(it.key) }
 
-        if (bubbleKey != null && nowMs >= bubbleUntil) bubbleKey = null
+        val listFrame = list.frame(nowMs)
+        if (listFrame != null || (bubbleKey != null && nowMs >= bubbleUntil)) bubbleKey = null
         val bubbleItem = bubbleKey?.let { k -> items.firstOrNull { it.key == k } }
         val bubble = bubbleItem?.let { n ->
             label(n, l)?.let { HudBubble(icon(n, l.iconSize), it, bubbleSide) }
         }
         val resting = items.filter { it !== bubbleItem }
-        val tray = if (resting.isEmpty()) null else {
+        val tray = if (resting.isEmpty() || listFrame != null) null else {
             val shown = resting.take(l.trayMax).mapNotNull { icon(it, l.trayIconSize) ?: dot(l.trayIconSize, it.color) }
             HudTray(shown, more = resting.size - minOf(resting.size, l.trayMax))
         }
-        return Hud(clock = clock, bubble = bubble, tray = tray, strip = strip(nowMs, l))
+        val hudList = listFrame?.let { f ->
+            HudList(
+                rows = f.rows.map { listRow(it, l, wallMs) },
+                count = f.count,
+                scroll = f.scroll,
+                reveal = f.reveal,
+                closePressed = f.closePressed,
+            )
+        }
+        // The list covers where the clock is (and the date would peek out beside it).
+        return Hud(clock = if (hudList == null) clock else null, bubble = bubble, tray = tray, strip = strip(nowMs, l), list = hudList)
+    }
+
+    /** A list row: icon, app name and age, the sender; never the message. */
+    private fun listRow(r: NotificationList.Row, l: HudLayout, wallMs: Long): HudListRow {
+        val n = r.notification
+        val age = cachedText(AgeText.of(n.alertTime, wallMs), l.listSmallScale, HudColors.LIST_QUIET, l.listTextWidth / 3)
+        val app = cachedText(n.appLabel, l.listSmallScale, HudColors.LIST_QUIET, l.listTextWidth - (age?.width ?: 0) - l.listPad)
+        val title = cachedText(n.title, l.listTitleScale, HudColors.INK, l.listTextWidth - if (n.clearable) 0 else l.listPinRoom)
+        return HudListRow(
+            icon = icon(n, l.listIconSize) ?: dot(l.listIconSize, n.color),
+            app = app,
+            title = title,
+            age = age,
+            clearable = n.clearable,
+            slide = r.slide,
+            shrink = r.shrink,
+        )
+    }
+
+    private fun cachedText(text: String, scale: Int, color: Int, maxWidth: Int): PixelImage? {
+        if (text.isBlank()) return null
+        return labels.getOrPut(listOf(text, scale, color, maxWidth)) { art.text(text, scale, color, maxWidth) }
     }
 
     private fun strip(nowMs: Long, l: HudLayout): HudStrip? {

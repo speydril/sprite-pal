@@ -68,10 +68,14 @@ import java.util.concurrent.Executors
  * the simulation (touch, shake, charger, config, sprite, size, keep-out, signals) forces a
  * drawn frame and full rate at once.
  *
- * The HUD (clock, notification bubble and tray, now-playing strip) is decided by [HudPresenter]
- * from the signals the host hands over ([setSignals]) and drawn by the stage into the same
- * world. It changes the picture only when what it shows changes (the minute, a bubble coming or
- * going, a marquee step, a button press), so it does not defeat frame skipping.
+ * The HUD (clock, notification bubble and tray, now-playing strip, the notification list) is
+ * decided by [HudPresenter] from the signals the host hands over ([setSignals]) and drawn by the
+ * stage into the same world. It changes the picture only when what it shows changes (the minute,
+ * a bubble coming or going, a marquee step, a button press, the list moving), so it does not
+ * defeat frame skipping: an open list nobody touches draws nothing.
+ *
+ * While the list is open every touch is its own (the creature gets none; a touch outside the
+ * panel only closes it), and [claimsTouch] says so, so no shell swipe starts there either.
  */
 class PetView @JvmOverloads constructor(
     context: Context,
@@ -94,8 +98,14 @@ class PetView @JvmOverloads constructor(
     private var buttonPointer = INVALID_POINTER
     private var lastFootX = Float.NaN
 
+    /** The pointer the notification list (or the tray) owns; the rest of that touch is the list's. */
+    private var listPointer = INVALID_POINTER
+
     /** Called with a [MediaActions] id when a strip button is tapped. */
     var onMediaAction: ((String) -> Unit)? = null
+
+    /** Called with a notification's key when it is swiped away in the list. */
+    var onDismissNotification: ((String) -> Unit)? = null
 
     // ---- world
     private var geometry: WorldGeometry? = null
@@ -219,6 +229,10 @@ class PetView @JvmOverloads constructor(
     fun setDimmed(dimmed: Boolean) {
         if (dimmed == this.dimmed) return
         this.dimmed = dimmed
+        if (dimmed && hudPresenter.list.isOpen) {
+            guarded("list close") { hudPresenter.list.close(SystemClock.uptimeMillis()) }
+            redraw()
+        }
         updateSensors()
     }
 
@@ -264,10 +278,22 @@ class PetView @JvmOverloads constructor(
     }
 
     /**
-     * True when a touch starting at ([viewX], [viewY]) is this view's own: on the creature, or
-     * on a strip button.
+     * True when a touch starting at ([viewX], [viewY]) is this view's own: anywhere while the
+     * notification list is open, on the tray, on the creature, or on a strip button.
      */
-    fun claimsTouch(viewX: Float, viewY: Float): Boolean = hitsCreature(viewX, viewY) || buttonAt(viewX, viewY) != null
+    fun claimsTouch(viewX: Float, viewY: Float): Boolean =
+        listClaims(viewX, viewY) || hitsCreature(viewX, viewY) || buttonAt(viewX, viewY) != null
+
+    /** The notification list is open: every touch is its own, flicks included. */
+    val listOpen: Boolean get() = hudPresenter.list.isOpen
+
+    private fun listClaims(viewX: Float, viewY: Float): Boolean {
+        val g = geometry ?: return false
+        val st = stage ?: return false
+        return guarded("list claims") {
+            hudPresenter.list.claims(g.toWorldX(viewX), g.toWorldY(viewY), st.hudTrayRect, hitsCreature(viewX, viewY))
+        } == true
+    }
 
     /**
      * True when this view is on the rear screen. The motion sensors report relative to the
@@ -355,6 +381,9 @@ class PetView @JvmOverloads constructor(
             } else {
                 choreographer.removeFrameCallback(frameCallback)
                 shake.reset()
+                // Nobody sees an open list on a dark display; it is not there when it lights up.
+                guarded("list close") { hudPresenter.list.closeNow() }
+                listPointer = INVALID_POINTER
                 // A finger that was down is gone as far as we are concerned.
                 if (activePointer != INVALID_POINTER) {
                     activePointer = INVALID_POINTER
@@ -523,8 +552,11 @@ class PetView @JvmOverloads constructor(
         val st = stage ?: return
         val bmp = bitmap ?: return
         updateClock()
-        hud = guarded("hud") { hudPresenter.hud(SystemClock.uptimeMillis(), hour, minute, date) } ?: Hud.NONE
-        val fingerDown = activePointer != INVALID_POINTER || buttonPointer != INVALID_POINTER
+        val now = SystemClock.uptimeMillis()
+        hud = guarded("hud") { hudPresenter.hud(now, hour, minute, date, System.currentTimeMillis()) } ?: Hud.NONE
+        // The list opening, a row sliding out: full rate until it is done.
+        if (guarded("list animating") { hudPresenter.list.animating(now) } == true) governor.kick()
+        val fingerDown = activePointer != INVALID_POINTER || buttonPointer != INVALID_POINTER || listPointer != INVALID_POINTER
         val spr = sprites
         if (spr == null || creatureBroken) {
             // Degraded (sprite loading or undrawable): always draw, at the resting rate.
@@ -628,6 +660,7 @@ class PetView @JvmOverloads constructor(
     // ============================================================================ touch
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (handleListTouch(event)) return true
         if (handleButtonTouch(event)) return true
         val g = geometry
         // Every touch is drawn and run at full rate (MOVE included: a finger is down anyway).
@@ -695,6 +728,55 @@ class PetView @JvmOverloads constructor(
         val b = st.hudLayout.buttonAt(wx, wy) ?: return null
         if (viewY < height - reservedBottomPx && petBox().contains(wx, wy)) return null
         return b
+    }
+
+    /**
+     * Touches for the notification list: all of them while it is open, and a tap on the tray
+     * while it is closed. True when [event] was one (nobody else gets it then).
+     */
+    private fun handleListTouch(event: MotionEvent): Boolean {
+        val g = geometry ?: return false
+        val st = stage ?: return false
+        val list = hudPresenter.list
+        val now = event.eventTime
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                val x = g.toWorldX(event.x)
+                val y = g.toWorldY(event.y)
+                val mine = guarded("list down") { list.down(x, y, now, st.hudTrayRect, hitsCreature(event.x, event.y)) } == true
+                if (!mine) return false
+                listPointer = event.getPointerId(0)
+                hurry()
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (listPointer == INVALID_POINTER) return false
+                val i = event.findPointerIndex(listPointer)
+                if (i >= 0) guarded("list move") { list.move(g.toWorldX(event.getX(i)), g.toWorldY(event.getY(i)), now) }
+                governor.kick()
+                skipper.force()
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                if (listPointer == INVALID_POINTER) return false
+                if (event.getPointerId(event.actionIndex) != listPointer) return true
+                listPointer = INVALID_POINTER
+                val i = event.actionIndex
+                val key = guarded("list up") { list.up(g.toWorldX(event.getX(i)), g.toWorldY(event.getY(i)), now) }
+                if (key != null) onDismissNotification?.invoke(key)
+                hurry()
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                if (listPointer == INVALID_POINTER) return false
+                listPointer = INVALID_POINTER
+                guarded("list cancel") { list.cancel(now) }
+                hurry()
+                return true
+            }
+            // A second finger while the list has the first: the list's too.
+            else -> return listPointer != INVALID_POINTER
+        }
     }
 
     /** Touches that start on a strip button stay the button's. True when [event] was one. */

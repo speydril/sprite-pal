@@ -39,6 +39,48 @@ class HudLayoutTest {
         }
     }
 
+    @Test fun `the list keeps clear of the lens, the Back band and the bottom strip, with full-size rows`() {
+        for (scale in 2..5) for (touch in listOf(96, 132, 150)) {
+            val l = layout(scale, touch)
+            val b = l.listBounds
+            assertTrue(b.left * scale >= 296, "lens at $scale/$touch")
+            assertTrue(b.right <= l.width - l.metrics.safeRight, "Back band at $scale/$touch")
+            assertTrue(b.bottom <= l.height - l.metrics.reservedBottom, "bottom strip at $scale/$touch")
+            assertTrue(l.listRowHeight * scale >= touch - scale, "row ${l.listRowHeight * scale} px at $scale/$touch")
+            assertTrue(l.listHeaderHeight * scale >= touch - scale, "header at $scale/$touch")
+            // Two lines of text and the icon fit a row.
+            assertTrue(PixelFont.ROWS * l.listSmallScale + l.labelHeight + 2 * l.listPad <= l.listRowHeight)
+            assertTrue(l.listIconSize + 2 * l.listPad <= l.listRowHeight)
+            // At least two rows show without scrolling.
+            assertTrue(l.listMaxViewport >= 2 * l.listRowHeight, "viewport ${l.listMaxViewport} at $scale/$touch")
+        }
+    }
+
+    @Test fun `the list panel grows with its rows and scrolls only past its bounds`() {
+        val l = layout(3)
+        val one = l.listPanel(l.listRowHeight)
+        val many = l.listPanel(8 * l.listRowHeight)
+        assertTrue(one.height < many.height)
+        assertEquals(l.listBounds.bottom, many.bottom)
+        assertEquals(0, l.listMaxScroll(l.listRowHeight))
+        assertEquals(8 * l.listRowHeight - l.listMaxViewport, l.listMaxScroll(8 * l.listRowHeight))
+        assertEquals(l.listRowHeight, l.listViewport(one).height)
+        assertEquals(l.listHeaderHeight, l.listHeader(one).height)
+    }
+
+    @Test fun `a small thing gets a full touch target, never in the system's strips`() {
+        for (scale in 2..5) {
+            val l = layout(scale)
+            val tray = HudRect(l.left, 30, l.left + 20, 30 + 8)
+            val t = l.touchTarget(tray)
+            assertTrue(t.width >= l.metrics.minTouch && t.height >= l.metrics.minTouch)
+            assertTrue(t.left >= l.metrics.safeLeft && t.top >= 0)
+            assertTrue(t.contains(tray.left.toFloat(), tray.top.toFloat()) && t.contains(tray.right - 1f, tray.bottom - 1f))
+            val low = l.touchTarget(HudRect(l.left, l.height - 2, l.left + 4, l.height))
+            assertTrue(low.bottom <= l.height - l.metrics.reservedBottom, "pushed above the bottom strip")
+        }
+    }
+
     @Test fun `the title goes on top only where the band has no room`() {
         assertTrue(layout(3, 132).stripTextOnTop)
         val roomy = layout(4, 96)
@@ -146,6 +188,52 @@ class HudWouldChangeTest {
         assertTrue(s.wouldChange(0.1f, f, 12, 0, Hud(strip = strip.copy(scroll = 1))), "marquee step")
         assertTrue(s.wouldChange(0.1f, f, 12, 0, Hud(strip = strip.copy(pressed = HudButton.NEXT))), "pressed")
         assertTrue(s.wouldChange(0.1f, f, 12, 0, Hud(strip = strip.copy(playing = false))), "paused")
+    }
+
+    private fun listOf3(scroll: Int = 0, reveal: Int = HudList.FULL, slide: Int = 0) = HudList(
+        rows = listOf("Anna", "Ben", "Li").mapIndexed { i, n ->
+            HudListRow(img("A"), img("Chat"), img(n), img("now"), clearable = i != 2, slide = if (i == 0) slide else 0)
+        },
+        scroll = scroll,
+        reveal = reveal,
+    )
+
+    @Test fun `an open list nobody touches draws nothing, while opening, scrolling and swiping each draw`() {
+        val s = stage()
+        val f = standing(s)
+        val open = clock.copy(list = listOf3())
+        s.render(0f, f, blob, null, 12, 0, open)
+        assertFalse(s.wouldChange(30f, f, 12, 0, clock.copy(list = listOf3())), "the same list rebuilt")
+        assertTrue(s.wouldChange(0.03f, f, 12, 0, clock.copy(list = listOf3(scroll = 1))), "scrolled")
+        assertTrue(s.wouldChange(0.03f, f, 12, 0, clock.copy(list = listOf3(reveal = 500))), "unrolling")
+        assertTrue(s.wouldChange(0.03f, f, 12, 0, clock.copy(list = listOf3(slide = 9))), "a row swiped")
+        assertTrue(s.wouldChange(0.03f, f, 12, 0, clock), "closed")
+    }
+
+    @Test fun `the open list dims the scene behind it and is drawn on top`() {
+        val s = stage()
+        val f = standing(s)
+        s.render(0f, f, blob, null, 12, 0, Hud.NONE)
+        val bare = s.pixels.copyOf()
+        s.render(0f, f, blob, null, 12, 0, Hud(list = listOf3()))
+        val l = s.hudLayout
+        val panel = l.listPanel(3 * l.listRowHeight)
+        // Outside the panel: darker than before. Inside: the light panel.
+        val outside = 2 * s.width + 2
+        assertTrue(red(s.pixels[outside]) < red(bare[outside]) || blue(s.pixels[outside]) < blue(bare[outside]))
+        val inside = (panel.top + l.listHeaderHeight + 2) * s.width + panel.left + 3
+        assertEquals(rgb(0xfffcf2), s.pixels[inside])
+    }
+
+    @Test fun `the tray says where it was drawn, and nothing while the list shows`() {
+        val s = stage()
+        val f = standing(s)
+        s.render(0f, f, blob, null, 12, 0, clock.copy(tray = HudTray(listOf(img("A")))))
+        val r = s.hudTrayRect
+        assertNotNull(r)
+        assertTrue(r.left >= s.hudLayout.left - 2 && r.width > 0)
+        s.render(0f, f, blob, null, 12, 0, clock.copy(list = listOf3()))
+        assertNull(s.hudTrayRect)
     }
 
     @Test fun `a sleeping scene with a clock waits for its dim steps as before`() {

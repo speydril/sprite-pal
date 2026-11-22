@@ -135,6 +135,15 @@ class SwipeRecognizerTest {
         assertNull(r.up(200f, 300f, 340L))
     }
 
+    @Test fun `a touch the page claims exclusively is never a swipe, however decisive`() {
+        val r = recognizer()
+        r.down(700f, 300f, 0L, claimedByPage = true, exclusive = true)
+        assertNull(r.move(400f, 300f, 60L))
+        assertNull(r.up(100f, 300f, 100L))
+        // The next touch is judged afresh.
+        assertEquals(ShellGesture.SWIPE_LEFT, swipe(r, 700f, 300f, 300f, 300f, ms = 150))
+    }
+
     @Test fun `swipes may not start in the Back band or the bottom strip`() {
         assertNull(swipe(recognizer(), (w - 10).toFloat(), 300f, 400f, 300f, ms = 150))
         assertNull(swipe(recognizer(), 400f, (h - 20).toFloat(), 750f, (h - 30).toFloat(), ms = 150))

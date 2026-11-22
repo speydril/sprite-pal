@@ -21,7 +21,8 @@ internal object DebugSignals {
     private const val TAG = "SpritePal/Debug"
     private const val CHANNEL = "debug_samples"
 
-    private class Sender(val id: String, val name: String, val icon: Int, val color: Int)
+    /** [noClear]: flagged so the user cannot clear it (but not ongoing), like a pinned reminder. */
+    private class Sender(val id: String, val name: String, val icon: Int, val color: Int, val noClear: Boolean = false)
 
     private val senders = listOf(
         Sender("anna", "Anna", android.R.drawable.stat_notify_chat, Color.rgb(0x25, 0xb0, 0x4f)),
@@ -29,6 +30,7 @@ internal object DebugSignals {
         Sender("li", "李小龙", android.R.drawable.sym_action_email, Color.rgb(0xd9, 0x30, 0x25)),
         Sender("party", "🎉 Party 🍕", android.R.drawable.stat_notify_more, Color.rgb(0x8e, 0x44, 0xd0)),
         Sender("ben", "Ben from accounting with a very long name", android.R.drawable.stat_notify_chat, Color.rgb(0x00, 0x96, 0x88)),
+        Sender("pinned", "Dentist at 15:30", android.R.drawable.ic_lock_idle_alarm, Color.rgb(0xe0, 0x8a, 0x00), noClear = true),
     )
 
     fun senderIds() = senders.map { it.id }
@@ -48,9 +50,13 @@ internal object DebugSignals {
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setAutoCancel(true)
             .build()
+        if (s.noClear) n.flags = n.flags or Notification.FLAG_NO_CLEAR
         nm.notify(TAG, idOf(s), n)
-        return "posted ${s.name}"
+        return "posted ${s.name} (key ${keyOf(context, s)})"
     }
+
+    /** The key the system gives it (for `--es cmd action --es id notifications.dismiss --es arg <key>`). */
+    private fun keyOf(context: Context, s: Sender) = "0|${context.packageName}|${idOf(s)}|$TAG|${android.os.Process.myUid()}"
 
     fun cancel(context: Context, who: String?): String {
         val nm = context.getSystemService(NotificationManager::class.java)

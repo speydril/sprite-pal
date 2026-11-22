@@ -18,6 +18,7 @@ import app.spritepal.rear.RearMedia
 import app.spritepal.rear.RearNotification
 import app.spritepal.rear.service.PanelNotification
 import app.spritepal.rear.service.PanelState
+import kotlinx.coroutines.CompletableDeferred
 
 /**
  * Gathers [app.spritepal.rear.RearSignals] in the main process and sends them to the rear
@@ -52,6 +53,8 @@ internal object SignalHub {
     private var notifications: List<RearNotification> = emptyList()
     private var mediaNow: RearMedia? = null
     private var lastSent: String? = null
+    /** The notifications of the last snapshot sent: what the rear display may ask to dismiss. */
+    private var sentNotifications: List<RearNotification> = emptyList()
     private var timeReceiverOn = false
 
     @Volatile private var mediaController: MediaController? = null
@@ -78,7 +81,10 @@ internal object SignalHub {
             Log.i(TAG, if (on) "active" else "inactive")
             if (on) info = PanelState.savedPanel(ctx).info
             reconcile()
-            if (on) send() else lastSent = null
+            if (on) send() else {
+                lastSent = null
+                sentNotifications = emptyList()
+            }
         }
     }
 
@@ -129,6 +135,18 @@ internal object SignalHub {
             handler.removeCallbacks(rebuildNotifications)
             handler.postDelayed(rebuildNotifications, NOTIFICATION_SETTLE_MS)
         }
+    }
+
+    /**
+     * Dismiss the notification [key] on the phone, if it is in the last snapshot sent and may be
+     * cleared ([NotificationFilter.mayDismiss]). The listener's removal callback then sends a
+     * snapshot without it. Any thread; returns a line for the log (never the notification's
+     * contents).
+     */
+    suspend fun dismiss(key: String): String {
+        val done = CompletableDeferred<String>()
+        handler.post { done.complete(dismissNow(key)) }
+        return done.await()
     }
 
     /** The session the media actions control; null when there is none. Any thread. */
@@ -230,10 +248,24 @@ internal object SignalHub {
                 alertTime = alerts.alertTime(sbn.key, sbn.postTime, onlyOnce),
                 color = n.color,
                 icon = maskOf.maskOf(n.smallIcon, "${sbn.key}@${sbn.postTime}"),
+                clearable = sbn.isClearable,
             )
         }
         alerts.retain(list.mapTo(HashSet()) { it.key })
         notifications = list
+    }
+
+    private fun dismissNow(key: String): String {
+        val l = listener ?: return "no notification access"
+        if (!active) return "skipped, inactive"
+        if (!NotificationFilter.mayDismiss(key, sentNotifications)) return "skipped, not shown or not clearable"
+        return try {
+            l.cancelNotification(key)
+            "dismissed"
+        } catch (e: Exception) {
+            // Not bound (any more): the disconnect callback follows.
+            "failed: ${e.javaClass.simpleName}"
+        }
     }
 
     private fun send() {
@@ -241,6 +273,7 @@ internal object SignalHub {
         if (!active) return
         val signals = SignalComposer.compose(info, DateFormat.is24HourFormat(ctx), notifications, mediaNow)
         val json = signals.toJson()
+        sentNotifications = signals.notifications
         if (json == lastSent) return
         lastSent = json
         Log.d(TAG, "sent ${json.length} chars: ${signals.notifications.size} notifications, media=${signals.media != null}, clock=${signals.clock != null}")

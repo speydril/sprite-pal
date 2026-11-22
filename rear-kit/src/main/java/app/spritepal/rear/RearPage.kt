@@ -39,7 +39,8 @@ interface RearPageInstance {
      * Live facts about the phone ([RearSignals]: clock format, notifications, what is playing),
      * already reduced to what the user chose to show. Called soon after creation (not
      * necessarily before the first frame) and on every change; never while the panel is off.
-     * Media controls are actions: ask for [MediaActions] ids with [RearHost.requestAction].
+     * Media controls are actions: ask for [MediaActions] ids with [RearHost.requestAction];
+     * dismissing a notification on the phone is [NotificationActions.DISMISS] with its key.
      */
     fun onSignals(signals: RearSignals) {}
 
@@ -48,9 +49,18 @@ interface RearPageInstance {
 
     /**
      * True when a touch starting at ([x], [y]) in [view]'s coordinates belongs to the page, so
-     * the shell must not treat it as one of its gestures (see [ShellGesture]).
+     * the shell must not treat it as one of its gestures (see [ShellGesture]); only a decisive
+     * flick (twice as far, a quarter of a second, straighter) still is, so a page covered by
+     * something it claims (a big creature) does not lose the swipes.
      */
     fun claimsTouch(x: Float, y: Float): Boolean = false
+
+    /**
+     * True when a touch starting at ([x], [y]) is wholly the page's: not even a decisive flick
+     * is a shell gesture there. For a modal panel of the page's own whose rows are flicked away;
+     * use it only while such a panel is up.
+     */
+    fun claimsTouchExclusively(x: Float, y: Float): Boolean = false
 
     /**
      * The user just made [gesture] on the page and it is running [actionId] (an available action;
@@ -74,6 +84,11 @@ interface RearHost {
      */
     fun onUserActivity()
 
-    /** Ask the main process to run the [RearAction] with this id. Unknown ids are logged and ignored. */
-    fun requestAction(actionId: String)
+    /**
+     * Ask the main process to run the [RearAction] with this id, with an optional [argument]
+     * saying what to act on (a notification's key for [NotificationActions.DISMISS]). Unknown
+     * ids are logged and ignored; a request whose argument is longer than
+     * [RearAction.MAX_ARGUMENT_LENGTH], blank or holds control characters is refused.
+     */
+    fun requestAction(actionId: String, argument: String? = null)
 }

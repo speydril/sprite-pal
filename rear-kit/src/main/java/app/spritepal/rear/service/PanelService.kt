@@ -98,8 +98,9 @@ internal class PanelService : Service() {
             if (loop?.isActive == true) return START_STICKY
         }
         val actionId = intent?.takeIf { it.action == ACTION_RUN_ACTION }?.getStringExtra(EXTRA_ACTION_ID)
+        val argument = intent?.takeIf { actionId != null }?.getStringExtra(EXTRA_ACTION_ARGUMENT)
         if (actionId != null) scope.launch {
-            actions.run(actionId)
+            actions.run(actionId, argument)
             // Only an action that used the shell can have brought something up on the panel.
             if (RearKit.registry.action(actionId)?.needsShell == false) return@launch
             // Look sooner than the next regular tick: whatever the action brought up may be
@@ -143,6 +144,7 @@ internal class PanelService : Service() {
         const val ACTION_REQUEST_SIGNALS = "app.spritepal.action.PANEL_REQUEST_SIGNALS"
         private const val EXTRA_WAKE = "wake"
         private const val EXTRA_ACTION_ID = "action"
+        private const val EXTRA_ACTION_ARGUMENT = "argument"
         private const val AFTER_ACTION_CHECKS = 4
         private const val AFTER_ACTION_CHECK_MS = 1_200L
 
@@ -177,11 +179,14 @@ internal class PanelService : Service() {
             context.startService(Intent(context, PanelService::class.java).setAction(ACTION_REQUEST_SIGNALS))
         }
 
-        /** From the `:rear` process: run the action [actionId] in the main process. */
-        fun requestAction(context: Context, actionId: String) {
-            context.startService(
-                Intent(context, PanelService::class.java).setAction(ACTION_RUN_ACTION).putExtra(EXTRA_ACTION_ID, actionId),
-            )
+        /**
+         * From the `:rear` process: run the action [actionId] in the main process, with
+         * [argument] if given. The argument is checked on arrival ([ActionDispatch]), not here.
+         */
+        fun requestAction(context: Context, actionId: String, argument: String? = null) {
+            val intent = Intent(context, PanelService::class.java).setAction(ACTION_RUN_ACTION).putExtra(EXTRA_ACTION_ID, actionId)
+            if (argument != null) intent.putExtra(EXTRA_ACTION_ARGUMENT, argument)
+            context.startService(intent)
         }
     }
 }

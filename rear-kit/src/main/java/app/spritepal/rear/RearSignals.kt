@@ -87,6 +87,12 @@ data class RearNotification(
     val color: Int = 0,
     /** The notification's small icon as an alpha mask; null when it could not be drawn. */
     val icon: RearIcon? = null,
+    /**
+     * The system lets it be dismissed (StatusBarNotification.isClearable): a page may offer that
+     * ([NotificationActions.DISMISS]); for one that is not, it should not. Snapshots from before
+     * this field only carried clearable ones.
+     */
+    val clearable: Boolean = true,
 ) {
     internal fun toJsonObject(): JSONObject = JSONObject()
         .put("key", key)
@@ -96,6 +102,7 @@ data class RearNotification(
         .put("post", postTime)
         .put("alert", alertTime)
         .put("color", color)
+        .put("clear", clearable)
         .apply { icon?.let { put("icon", it.encode()) } }
 
     internal companion object {
@@ -111,6 +118,7 @@ data class RearNotification(
                 alertTime = o.optLong("alert", post),
                 color = o.optInt("color", 0),
                 icon = RearIcon.decode(o.optString("icon")),
+                clearable = o.optBoolean("clear", true),
             )
         }
     }
@@ -190,6 +198,19 @@ data class RearMedia(
             canPrevious = o.optBoolean("prev", false),
         )
     }
+}
+
+/**
+ * The ids of the kit's notification actions, for [RearHost.requestAction]. Not offered for swipes,
+ * need no shell.
+ */
+object NotificationActions {
+    /**
+     * Dismiss one notification on the phone, as swiping it away there would. The argument is its
+     * [RearNotification.key]; only a key in the last snapshot sent, of a notification that is
+     * [RearNotification.clearable], is acted on.
+     */
+    const val DISMISS = "notifications.dismiss"
 }
 
 /** The ids of the kit's media control actions, for [RearHost.requestAction]. */

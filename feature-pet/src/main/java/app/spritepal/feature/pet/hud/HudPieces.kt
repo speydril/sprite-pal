@@ -38,6 +38,19 @@ object ClockText {
         "${DAYS[d.dayOfWeek.value - DayOfWeek.MONDAY.value]} ${d.dayOfMonth} ${MONTHS[d.monthValue - 1]}"
 }
 
+/** How long ago, as the notification list shows it: "now", "5 min", "2 h", "3 d". */
+object AgeText {
+    fun of(thenMs: Long, nowMs: Long): String {
+        val min = (nowMs - thenMs) / 60_000L
+        return when {
+            min < 1 -> "now"
+            min < 60 -> "$min min"
+            min < 24 * 60 -> "${min / 60} h"
+            else -> "${min / (24 * 60)} d"
+        }
+    }
+}
+
 /** A notification's alpha-mask icon as a coloured pixel image. */
 object IconArt {
     /**

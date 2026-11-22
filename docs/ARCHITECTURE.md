@@ -11,7 +11,7 @@
 | Module | Package | What it is |
 |---|---|---|
 | `:pet` | `app.spritepal.pet` | Pure Kotlin. Behaviour, gestures, sprite warp. |
-| `:stage` | `app.spritepal.stage` | Pure Kotlin. Draws the scene into a pixel array; biomes; the HUD (pixel font, clock, bubble, tray, now-playing strip) and its layout. |
+| `:stage` | `app.spritepal.stage` | Pure Kotlin. Draws the scene into a pixel array; biomes; the HUD (pixel font, clock, bubble, tray, now-playing strip, notification list) and its layout. |
 | `:rear-kit` | `app.spritepal.rear` | Android library. Everything about living on the rear display. Knows nothing about what is shown there. |
 | `:feature-pet` | `app.spritepal.feature.pet` | Android library. The creature as a rear page: `PetPage`, `PetView`, sprites, `PetConfig`, and the Gradle task that packs sprite images into its assets. |
 | `:app` | `app.spritepal` | The composition root (`SpritePalApplication`) and the front-screen settings UI. |
@@ -51,8 +51,8 @@ shell process is not an Android app process: no `Application`, only the class Sh
 
 The `:rear` process never talks to Shizuku. It asks the main process with `startService` intents
 to `PanelService`: `ACTION_CHECK` (I was moved to the main display, act now),
-`ACTION_RUN_ACTION` (run the action with this id) and `ACTION_REQUEST_SIGNALS` (send me the
-current signals). The main process talks to `:rear` with package-scoped broadcasts:
+`ACTION_RUN_ACTION` (run the action with this id, and this argument if any; see
+[actions](#lifecycle)) and `ACTION_REQUEST_SIGNALS` (send me the current signals). The main process talks to `:rear` with package-scoped broadcasts:
 `RearActivity.ACTION_CONFIG` (new settings), `ACTION_SIGNALS` (new signals) and `ACTION_STOP`.
 
 The main process also hosts `SignalListenerService`, bound by the system (not by us) whenever
@@ -110,13 +110,24 @@ cooldown and wakes the rear if it is not on. A rear that was already dark stays 
 
 **Gestures and actions.** `SwipeRecognizer` (all thresholds in `SwipeThresholds`) recognises a
 quick horizontal swipe that starts where the page does not claim the touch and outside the Back
-band and the bottom strip. The page gets `ACTION_CANCEL`; `PanelConfig.actionFor` gives the
+band and the bottom strip. Where the page claims it (`claimsTouch`), only a decisive flick counts
+(so a big creature does not swallow the swipes); where it claims it exclusively
+(`claimsTouchExclusively`, for a modal panel whose rows are flicked away), nothing does. The page gets `ACTION_CANCEL`; `PanelConfig.actionFor` gives the
 action for the gesture (the user's choice, or the default). If that action is available, the
 page's `onGestureAction(gesture, actionId)` runs at once in `:rear` (the creature looks toward the
 swipe and hops: the camera takes a moment to appear) and the action is requested from the main
 process, where `ActionRunner` checks it (`ActionDispatch`: known id, available, panel on, Shizuku
 ready) and runs it, one at a time. A binding to an action that is not available does nothing.
 `RearAction.isAvailable(context)` (default true) also decides what Settings offers.
+
+**Action arguments.** A page may say what an action should act on:
+`RearHost.requestAction(actionId: String, argument: String? = null)`. The argument travels in the
+same intent and reaches `RearAction.run(scope: RearActionScope, argument: String?)`, whose default
+calls the plain `run(scope)`, so actions that take none are unchanged (gestures never pass one).
+It is checked where it arrives, in the main process (`ActionDispatch.argumentOk`): at most
+`RearAction.MAX_ARGUMENT_LENGTH` (512) characters, not blank, no control characters, no broken
+surrogate pair; a request with a bad argument is refused as a whole (`action <id>: refused, bad
+argument`), never run without it. The argument is not logged.
 
 **Lending the display.** An action that shows another app on the rear (the camera) calls
 `scope.lendRear(guests, onReturn)` before starting it. `guests` are the packages that count as
@@ -150,20 +161,23 @@ nothing about what a page does with them):
 data class RearSignals(val clock: RearClock?, val notifications: List<RearNotification>, val media: RearMedia?)
 data class RearClock(val use24Hour: Boolean)
 data class RearNotification(val key: String, val packageName: String, val appLabel: String, val title: String,
-                            val postTime: Long, val alertTime: Long, val color: Int, val icon: RearIcon?)
+                            val postTime: Long, val alertTime: Long, val color: Int, val icon: RearIcon?,
+                            val clearable: Boolean)                 // the system lets it be dismissed
 class RearIcon(val size: Int, alpha: ByteArray)   // 24 x 24 alpha mask, alphaAt(x, y)
 data class RearMedia(val packageName: String, val appLabel: String, val title: String, val artist: String,
                      val playing: Boolean, val canPlayPause: Boolean, val canNext: Boolean, val canPrevious: Boolean)
 // RearPageInstance:
 fun onSignals(signals: RearSignals) {}                    // default: ignore
 // Media controls are actions: host.requestAction(MediaActions.PLAY_PAUSE / NEXT / PREVIOUS)
+// Dismissing one: host.requestAction(NotificationActions.DISMISS, notification.key)
 ```
 
 **Where they come from (main process, `signals/`).** `SignalListenerService` is a
 `NotificationListenerService`; it only pokes `SignalHub`. The hub, on its own thread, reads the
 active notifications, keeps those `NotificationFilter` lets through (not ongoing, foreground
 service, group summary, below default importance, media, `VISIBILITY_SECRET`, from a suspended
-app, or the kit's own status notification) and turns each into a `RearNotification`. **Privacy
+app, or the kit's own status notification) and turns each into a `RearNotification`; one the
+user cannot clear (flagged no-clear but not ongoing) is kept, with `clearable = false`. **Privacy
 is enforced here:** the text, big text and messages are never read; only the app, the title
 (for chats, the sender) and the times leave. `AlertTracker` keeps `alertTime` (a re-post that
 alerts again bumps it, an "only alert once" refresh does not). The small icon is drawn once at
@@ -191,6 +205,13 @@ with `needsShell = false` (they run without Shizuku, and the service does not re
 display after them) and `offeredForGestures = false` (not in the swipe settings). They call the
 `MediaController` of the session the signals last reported.
 
+**Dismissing a notification.** `notifications.dismiss` (`NotificationActions.DISMISS`) is built
+in the same way (no shell, not offered for swipes). Its argument is a notification key; the hub
+cancels it with `NotificationListenerService.cancelNotification(key)` only if that key was in
+the last snapshot sent and is `clearable` (`NotificationFilter.mayDismiss`), so the rear display
+can dismiss nothing it was not shown. The listener's removal callback then sends a snapshot
+without it. There is no "dismiss all".
+
 **Setup.** `SetupStatus.notificationAccess`; `RearController.openNotificationAccessSettings`
 opens this app's switch (`ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS`) or the list.
 Notifications and music simply show nothing without it.
@@ -198,21 +219,43 @@ Notifications and music simply show nothing without it.
 **In the creature's page.** `PetView` hands signals to `HudPresenter` (`:feature-pet`, pure):
 it decides the clock text, which notification is in the bubble (one that alerted after the
 page first heard of it, for 5 s; a burst gives one bubble, the newest), the tray (newest first,
-five and "+N"), whether the strip shows (playing, or paused less than 90 s), the marquee and
-button feedback, and returns a `Hud` value. The stage lays it out (`HudLayout`: sizes in screen
-pixels converted to world pixels, the lens column, the Back band, the bottom strip and 48 dp
+five and "+N", with a chevron saying it opens), whether the strip shows (playing, or paused less
+than 90 s), the marquee and button feedback, and returns a `Hud` value. The stage lays it out
+(`HudLayout`: sizes in screen pixels converted to world pixels, the lens column, the Back band, the bottom strip and 48 dp
 touch targets that reach above it) and draws it into the world before the sleep dimming. Text
 the hand-made `PixelFont` covers is drawn in it; anything else (any script, emoji) by
 `AndroidHudArt` without anti-aliasing at world size. A `Hud` equal to the last one drawn makes
 `Stage.wouldChange` false, so an idle scene with a clock draws once a minute.
 
+The **notification list** is part of the same `Hud` (`HudList`, rows of `HudListRow`), decided by
+`NotificationList` (`:feature-pet`, pure: open, unroll, scroll, swipe, the rows sliding out and
+collapsing, auto-close) and drawn by the stage over everything else with the scene dimmed a step
+behind it. A tap on the tray opens it (the tray's touch target is a full 48 dp, `HudLayout.touchTarget`
+around `Stage.hudTrayRect`; the creature keeps touches outside the tray's own pixels). The panel
+(`HudLayout.listBounds`) is right of the lens column, left of the Back band and above the bottom
+strip; it is as tall as its rows need; the header (bell, count, close mark) and every row are a
+full 48 dp tall. A row is the app's icon in its colour, the app name and age ("now", "5 min",
+"2 h", "3 d") and the title: app and sender only, never the text. Drag scrolls; a sideways drag
+past 40% of the row (or a flick) dismisses it: the row slides out and collapses, the page asks
+for `notifications.dismiss` with its key, and the row stays hidden (from the tray too) until the
+snapshot drops it, or comes back after 5 s if the phone refused. A row that is not clearable
+shows a pin and does not slide. Closing: a tap on the header or anywhere outside the panel, 20 s
+without a touch, the screen dimming, the display going off, nothing left in it. While it is open
+the page claims every touch exclusively (`claimsTouchExclusively`), so the creature gets none and
+no shell swipe starts, not even from a row flicked away;
+nothing bubbles (a new notification appears at the top of the list) and the clock and tray step
+aside. Opening, scrolling and swiping step at the full rate (a finger is down, or
+`NotificationList.animating`); an open list nobody touches is an unchanged `Hud`, so it draws
+nothing.
+
 To try signals from a computer (debug builds):
 
 ```bash
 adb shell cmd notification allow_listener app.spritepal/app.spritepal.rear.signals.SignalListenerService
-adb shell am broadcast -n app.spritepal/.debug.DebugRearReceiver -a app.spritepal.debug.REAR --es cmd notify --es who anna   # masha, li, party, ben, all
+adb shell am broadcast -n app.spritepal/.debug.DebugRearReceiver -a app.spritepal.debug.REAR --es cmd notify --es who anna   # masha, li, party, ben, pinned (cannot be cleared), all
 adb shell am broadcast -n app.spritepal/.debug.DebugRearReceiver -a app.spritepal.debug.REAR --es cmd cancel
 adb shell am broadcast -n app.spritepal/.debug.DebugRearReceiver -a app.spritepal.debug.REAR --es cmd media-start   # media-toggle, media-stop
+adb shell am broadcast -n app.spritepal/.debug.DebugRearReceiver -a app.spritepal.debug.REAR --es cmd action --es id notifications.dismiss --es arg '<key>'   # the key is in the notify log line
 adb logcat -s SpritePal/Signals SpritePal/Debug   # "sent ..." per snapshot; "session: next" per control
 ```
 
@@ -237,6 +280,9 @@ is the example of everything below.
 
 1. Write the action, in the module of the feature it belongs to (a new `:feature-notes`
    depending on `:rear-kit`, say):
+
+   An action that needs to know what to act on overrides `run(scope, argument)` too (see
+   [action arguments](#lifecycle); `DismissNotificationAction` in `signals/` is the example).
 
    ```kotlin
    object OpenNotesAction : RearAction {
@@ -274,7 +320,8 @@ makes a debug build open Settings as a stand-in (release builds ignore the prope
 1. In its own module (depending on `:rear-kit`), implement `RearPage` and `RearPageInstance`;
    `feature-pet/src/main/java/app/spritepal/feature/pet/PetPage.kt` is the example. Give it a
    stable `id`; read its settings in `onConfig(json)` tolerantly; return true from
-   `claimsTouch` for touches its own UI handles, so swipes there stay the page's.
+   `claimsTouch` for touches its own UI handles, so swipes there stay the page's (but for a
+   decisive flick), and from `claimsTouchExclusively` while a modal panel of its own is up.
 2. Register it in `app/src/main/java/app/spritepal/SpritePalApplication.kt`:
    `RearKit.registry.register(ClockPage())`. The first page registered is the default.
 3. To show it, the app puts its id in `PanelConfig.pageId` and its settings under that id in the

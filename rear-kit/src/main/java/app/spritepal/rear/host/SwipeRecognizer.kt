@@ -44,6 +44,9 @@ internal data class SwipeThresholds(
  * outright left nowhere to swipe: on the phone a creature at its largest size fills nearly the
  * whole area beside the lenses. A rub or a press-and-hold never moves that far that fast.
  *
+ * A touch the page claims exclusively (a modal panel of its own, where a quick sideways flick
+ * means something there) is never a swipe at all.
+ *
  * Directions are as seen on the rear display: [ShellGesture.SWIPE_LEFT] moves the finger left.
  */
 internal class SwipeRecognizer(var thresholds: SwipeThresholds) {
@@ -62,9 +65,12 @@ internal class SwipeRecognizer(var thresholds: SwipeThresholds) {
         areaHeight = (heightPx - excludeBottomPx.coerceAtLeast(0)).toFloat()
     }
 
-    /** The first finger touched down. [claimedByPage]: the page said the touch is its own. */
-    fun down(x: Float, y: Float, timeMs: Long, claimedByPage: Boolean) {
-        tracking = x < areaWidth && y < areaHeight
+    /**
+     * The first finger touched down. [claimedByPage]: the page said the touch is its own;
+     * [exclusive]: wholly its own, not even a decisive flick is a swipe.
+     */
+    fun down(x: Float, y: Float, timeMs: Long, claimedByPage: Boolean, exclusive: Boolean = false) {
+        tracking = !exclusive && x < areaWidth && y < areaHeight
         claimed = claimedByPage
         downX = x
         downY = y

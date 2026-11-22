@@ -43,6 +43,19 @@ interface RearAction {
 
     /** Does the work; the returned line goes into the diagnostics log. */
     suspend fun run(scope: RearActionScope): String
+
+    /**
+     * Does the work for a request that came with an [argument] (what to act on, such as a
+     * notification's key; see [RearHost.requestAction]). [argument] has passed the process
+     * boundary's checks ([MAX_ARGUMENT_LENGTH], no control characters) or is null. The default
+     * ignores it, so actions that take none implement only [run] without one.
+     */
+    suspend fun run(scope: RearActionScope, argument: String?): String = run(scope)
+
+    companion object {
+        /** Longer arguments are refused at the process boundary, and the request with them. */
+        const val MAX_ARGUMENT_LENGTH = 512
+    }
 }
 
 /** What an action gets to work with. */

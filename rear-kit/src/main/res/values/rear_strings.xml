@@ -18,6 +18,7 @@
     <string name="rear_action_play_pause">Play or pause</string>
     <string name="rear_action_next">Next track</string>
     <string name="rear_action_previous">Previous track</string>
+    <string name="rear_action_dismiss_notification">Dismiss notification</string>
 
     <!-- The notification listener as the system's notification access screen lists it. -->
     <string name="rear_signals_label">Rear screen notifications and music</string>

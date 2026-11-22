@@ -68,6 +68,8 @@ data class Hud(
     val bubble: HudBubble? = null,
     val tray: HudTray? = null,
     val strip: HudStrip? = null,
+    /** The notification list, open over the dimmed scene; null while closed. */
+    val list: HudList? = null,
 ) {
     companion object {
         val NONE = Hud()
@@ -91,6 +93,45 @@ data class HudBubble(val icon: PixelImage?, val label: PixelImage, val side: Int
  * "+[more]" badge when there are more than fit.
  */
 data class HudTray(val icons: List<PixelImage>, val more: Int = 0)
+
+/**
+ * The notification list, a panel over the scene (which is dimmed a step behind it): a header
+ * with the [count] and a close mark, then one row per notification, newest first. It unrolls
+ * downward from the top as [reveal] goes from 0 to [FULL]. [scroll] moves the rows up by that
+ * many world pixels (the host keeps it within [HudLayout.listMaxScroll]).
+ */
+data class HudList(
+    val rows: List<HudListRow>,
+    val count: Int = rows.size,
+    val scroll: Int = 0,
+    val reveal: Int = FULL,
+    /** A finger is on the header (which closes the list). */
+    val closePressed: Boolean = false,
+) {
+    /** Height of the rows together, world pixels. */
+    fun contentHeight(layout: HudLayout): Int = rows.sumOf { max(0, layout.listRowHeight - it.shrink) }
+
+    companion object {
+        const val FULL = 1000
+    }
+}
+
+/**
+ * One notification in the list: its [icon] (coloured, [HudLayout.listIconSize]), the [app] name
+ * and [age] ("5 min") on the first line, the [title] (the sender) on the second, all already
+ * drawn by the host in the list's colours ([HudColors]). Never the message. [slide] moves it
+ * sideways while it is swiped away; [shrink] takes that much off its height as it collapses
+ * after leaving. One that is not [clearable] carries a pin instead of offering the swipe.
+ */
+data class HudListRow(
+    val icon: PixelImage?,
+    val app: PixelImage?,
+    val title: PixelImage?,
+    val age: PixelImage?,
+    val clearable: Boolean = true,
+    val slide: Int = 0,
+    val shrink: Int = 0,
+)
 
 enum class HudButton { PREVIOUS, PLAY_PAUSE, NEXT }
 
@@ -255,6 +296,61 @@ class HudLayout(val width: Int, val height: Int, val floorY: Int, val metrics: H
         hitTop = min(bandTop - stripPad, height - metrics.reservedBottom - touch)
     }
 
+    // ---- notification list: a panel right of the lens column, clear of the Back band and the
+    // bottom strip; rows and header each a full touch target tall.
+    val listTitleScale = labelScale
+    /** The app name and the age, a size smaller where the scale allows. */
+    val listSmallScale = max(1, labelScale - 1)
+    val listPad = labelScale + 1
+    val listIconSize = iconSize
+    val listRowHeight = max(touch, PixelFont.ROWS * listSmallScale + 1 + labelHeight + 2 * listPad)
+    val listHeaderHeight = touch
+    /** The most the panel may cover. */
+    val listBounds = HudRect(
+        left,
+        top,
+        max(left + 1, width - metrics.safeRight - max(1, margin / 2)),
+        max(top + 1, height - metrics.reservedBottom - top),
+    )
+    /** Width of the scroll bar inside the right rim. */
+    val listBarWidth = max(1, (5f / s).roundToInt())
+    /** Rows are drawn this far in from the panel's left edge (its rim). */
+    private val rowInset = 1
+    /** Text starts this far into a row. */
+    val listTextLeft = listPad + listIconSize + listPad
+    /** Room a non-clearable row's pin takes at the end of its second line. */
+    val listPinRoom = 5 * listSmallScale + listPad
+    /** Widest the text of a row may be (the app name and age together, or the title). */
+    val listTextWidth = max(10, listBounds.width - 2 * rowInset - listTextLeft - listPad - listBarWidth - 1)
+    /** Most the rows can show at once without scrolling. */
+    val listMaxViewport = max(1, listBounds.height - listHeaderHeight - rowInset)
+
+    /** The panel for rows [contentHeight] tall together: as tall as they need, up to [listBounds]. */
+    fun listPanel(contentHeight: Int): HudRect =
+        HudRect(listBounds.left, listBounds.top, listBounds.right, min(listBounds.bottom, listBounds.top + listHeaderHeight + max(0, contentHeight) + rowInset))
+
+    /** The header of [panel]; a touch there closes the list. */
+    fun listHeader(panel: HudRect): HudRect = HudRect(panel.left, panel.top, panel.right, panel.top + listHeaderHeight)
+
+    /** Where the rows of [panel] show (they are clipped to it). */
+    fun listViewport(panel: HudRect): HudRect =
+        HudRect(panel.left + rowInset, panel.top + listHeaderHeight, panel.right - rowInset, max(panel.top + listHeaderHeight, panel.bottom - rowInset))
+
+    /** How far rows [contentHeight] tall can scroll. */
+    fun listMaxScroll(contentHeight: Int): Int = max(0, contentHeight - listMaxViewport)
+
+    /**
+     * [r] grown to a full touch target where it is smaller, around its centre, kept right of the
+     * lens column, left of the Back band and above the bottom strip.
+     */
+    fun touchTarget(r: HudRect): HudRect {
+        val w = max(r.width, touch)
+        val h = max(r.height, touch)
+        val l = (r.left - (w - r.width) / 2).coerceIn(metrics.safeLeft, max(metrics.safeLeft, width - metrics.safeRight - w))
+        val t = (r.top - (h - r.height) / 2).coerceIn(0, max(0, height - metrics.reservedBottom - h))
+        return HudRect(l, t, l + w, t + h)
+    }
+
     /** Centre x of [b]'s symbol. */
     fun buttonCentre(b: HudButton): Int = centre + (b.ordinal - 1) * buttonStep
 
@@ -307,6 +403,8 @@ class HudLayout(val width: Int, val height: Int, val floorY: Int, val metrics: H
 object HudColors {
     /** Bubble labels and outlines (on the light bubble). */
     val INK = rgb(0x2a2440)
+    /** The list's app names and ages (on the light panel), quieter than [INK]. */
+    val LIST_QUIET = rgb(0x6e6787)
     /** Strip title (on the dark strip)... */
     val STRIP_TITLE = rgb(0xf3f5ff)
     /** ...and artist. */

@@ -147,6 +147,10 @@ class HudSnapshotTest {
                 val h = s.hudLayout.buttonHit(bt)
                 box(h.left * scale + 1, h.top * scale + 1, h.right * scale - 1, minOf(screenH, h.bottom * scale) - 1, rgb(0xff00ff))
             }
+            s.hudTrayRect?.let { tr ->
+                val h = s.hudLayout.touchTarget(tr)
+                box(h.left * scale + 1, h.top * scale + 1, h.right * scale - 1, h.bottom * scale - 1, rgb(0xff00ff))
+            }
             box(0, screenH - 97, screenW, screenH, rgb(0xff0000))
             box(screenW - 63, 0, screenW, screenH, rgb(0xff0000))
             val sheet = Sheet(1, 1, screenW, screenH, down = 1, gap = 0)

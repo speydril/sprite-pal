@@ -18,8 +18,15 @@ class RearSignalsTest {
     private val media = RearMedia("com.music", "Music", "Song", "Artist", playing = true, canPlayPause = true, canNext = true, canPrevious = false)
 
     @Test fun `a full snapshot survives the trip as JSON`() {
-        val s = RearSignals(RearClock(use24Hour = false), listOf(anna, anna.copy(key = "k2", icon = null, title = "Маша 🎉")), media)
+        val s = RearSignals(RearClock(use24Hour = false), listOf(anna, anna.copy(key = "k2", icon = null, title = "Маша 🎉", clearable = false)), media)
         assertEquals(s, RearSignals.fromJson(s.toJson()))
+    }
+
+    @Test fun `whether a notification may be cleared travels, and older snapshots read as clearable`() {
+        val pinned = anna.copy(clearable = false)
+        assertFalse(RearSignals.fromJson(RearSignals(notifications = listOf(pinned)).toJson()).notifications[0].clearable)
+        val old = """{"notifications":[{"key":"a","pkg":"p","app":"A","title":"T","post":5,"alert":5,"color":0}]}"""
+        assertTrue(RearSignals.fromJson(old).notifications[0].clearable)
     }
 
     @Test fun `empty and garbage read as nothing`() {
@@ -40,7 +47,7 @@ class RearSignalsTest {
 
     @Test fun `no message text ever travels`() {
         val o = JSONObject(RearSignals(notifications = listOf(anna)).toJson()).getJSONArray("notifications").getJSONObject(0)
-        assertEquals(setOf("key", "pkg", "app", "title", "post", "alert", "color", "icon"), o.keys().asSequence().toSet())
+        assertEquals(setOf("key", "pkg", "app", "title", "post", "alert", "color", "clear", "icon"), o.keys().asSequence().toSet())
     }
 
     @Test fun `icons compare by content and keep their alpha`() {
@@ -85,7 +92,7 @@ class NotificationFilterTest {
 
     @Test fun `ongoing, service, summary, silent, media, secret and suspended ones do not`() {
         assertFalse(shows(ok.copy(ongoing = true)))
-        assertFalse(shows(ok.copy(clearable = false)))
+        assertFalse(shows(ok.copy(ongoing = true, clearable = false)))
         assertFalse(shows(ok.copy(foregroundService = true)))
         assertFalse(shows(ok.copy(groupSummary = true)))
         assertFalse(shows(ok.copy(importance = 2)))
@@ -94,6 +101,25 @@ class NotificationFilterTest {
         assertFalse(shows(ok.copy(media = true)))
         assertFalse(shows(ok.copy(secret = true)))
         assertFalse(shows(ok.copy(suspended = true)))
+    }
+
+    @Test fun `one the user cannot clear still shows (it travels as not clearable)`() {
+        assertTrue(shows(ok.copy(clearable = false)))
+    }
+
+    @Test fun `only shown, clearable notifications may be dismissed from the rear`() {
+        val shown = listOf(RearNotification("a", "p", "A", "t", 1, 1), RearNotification("pin", "p", "A", "t", 1, 1, clearable = false))
+        assertTrue(NotificationFilter.mayDismiss("a", shown))
+        assertFalse("not clearable", NotificationFilter.mayDismiss("pin", shown))
+        assertFalse("never sent to the rear", NotificationFilter.mayDismiss("secret", shown))
+        assertFalse(NotificationFilter.mayDismiss("a", emptyList()))
+    }
+
+    @Test fun `the facts read never include the text, and a snapshot carries none of it`() {
+        // NotificationFacts has no field for text at all; RearNotification only the title.
+        val names = NotificationFacts::class.java.declaredFields.map { it.name.lowercase() } +
+            RearNotification::class.java.declaredFields.map { it.name.lowercase() }
+        assertTrue(names.toString(), names.none { "text" in it || "message" in it || "body" in it })
     }
 
     @Test fun `only the kit's own status notification is skipped from our package`() {
@@ -144,6 +170,29 @@ class SignalComposerTest {
 }
 
 class BuiltInActionsTest {
+    private val noScope = object : RearActionScope {
+        override val context get() = throw AssertionError("not needed")
+        override val displayId = 1
+        override suspend fun shell(call: (app.spritepal.rear.shell.IRearService) -> String) = Result.failure<String>(AssertionError())
+        override fun lendRear(guests: Set<String>, onReturn: (suspend (RearActionScope) -> String)?) = Unit
+    }
+
+    @Test fun `dismissing a notification is built in, needs no shell, is not offered for swipes, needs a key`() {
+        val a = RearKit.registry.action(NotificationActions.DISMISS)!!
+        assertFalse(a.needsShell)
+        assertFalse(a.offeredForGestures)
+        assertTrue(kotlinx.coroutines.runBlocking { a.run(noScope, null) }.startsWith("skipped"))
+    }
+
+    @Test fun `actions that take no argument ignore one`() {
+        val plain = object : RearAction {
+            override val id = "plain"
+            override val labelRes = 0
+            override suspend fun run(scope: RearActionScope) = "ran"
+        }
+        assertEquals("ran", kotlinx.coroutines.runBlocking { plain.run(noScope, "anything") })
+    }
+
     @Test fun `the kit's registry starts and holds the media controls, not offered for swipes`() {
         val ids = RearKit.registry.actions.map { it.id }
         assertTrue(ids.containsAll(listOf("wake", "camera", MediaActions.PLAY_PAUSE, MediaActions.NEXT, MediaActions.PREVIOUS)))

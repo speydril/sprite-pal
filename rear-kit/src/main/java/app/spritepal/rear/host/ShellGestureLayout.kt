@@ -14,12 +14,14 @@ import app.spritepal.rear.ShellGesture
  * Holds the page's view and watches every touch on its way to it. Touches go to the page as
  * usual until [SwipeRecognizer] recognises a shell swipe; then the page gets ACTION_CANCEL, the
  * rest of that touch is swallowed and [onGesture] runs. Touches the page claims (see
- * RearPageInstance.claimsTouch) are never looked at.
+ * RearPageInstance.claimsTouch) count only as a decisive flick; touches it claims exclusively
+ * (RearPageInstance.claimsTouchExclusively) never count.
  */
 @SuppressLint("ViewConstructor")
 internal class ShellGestureLayout(
     context: Context,
     private val claims: (x: Float, y: Float) -> Boolean,
+    private val claimsExclusively: (x: Float, y: Float) -> Boolean,
     /** Returns true when the gesture set something off (then the page slides out of the way). */
     private val onGesture: (ShellGesture) -> Boolean,
 ) : FrameLayout(context) {
@@ -101,7 +103,8 @@ internal class ShellGestureLayout(
         }
         val gesture = when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                recognizer.down(ev.x, ev.y, ev.eventTime, claimedByPage = claims(ev.x, ev.y))
+                val exclusive = claimsExclusively(ev.x, ev.y)
+                recognizer.down(ev.x, ev.y, ev.eventTime, claimedByPage = exclusive || claims(ev.x, ev.y), exclusive = exclusive)
                 null
             }
             MotionEvent.ACTION_MOVE -> recognizer.move(ev.x, ev.y, ev.eventTime)

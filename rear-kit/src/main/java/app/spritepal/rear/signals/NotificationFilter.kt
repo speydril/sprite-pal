@@ -14,7 +14,7 @@ import app.spritepal.rear.RearSignals
 internal data class NotificationFacts(
     val packageName: String,
     val channelId: String?,
-    /** The user can swipe it away (false for ongoing and no-clear notifications). */
+    /** The user can swipe it away (false for ongoing and no-clear notifications). Shown either way; carried along. */
     val clearable: Boolean,
     val ongoing: Boolean,
     val foregroundService: Boolean,
@@ -39,11 +39,12 @@ internal object NotificationFilter {
      * panel's own status), group summaries (their children are shown), silent and minimised
      * ones (importance below default), media controls, secret ones, those of suspended apps,
      * and the kit's own status notification ([ownPackage] + [ownChannel]). Anything else is
-     * shown, our own app's other notifications included.
+     * shown, our own app's other notifications included, and so are alerting ones the user
+     * cannot clear (a reminder flagged no-clear): they travel with clearable = false.
      */
     fun worthShowing(f: NotificationFacts, ownPackage: String, ownChannel: String): Boolean = when {
         f.packageName == ownPackage && f.channelId == ownChannel -> false
-        f.ongoing || f.foregroundService || !f.clearable -> false
+        f.ongoing || f.foregroundService -> false
         f.groupSummary -> false
         f.importance < IMPORTANCE_DEFAULT -> false
         f.media || f.secret || f.suspended -> false
@@ -54,6 +55,14 @@ internal object NotificationFilter {
     fun ordered(list: List<RearNotification>): List<RearNotification> =
         list.sortedWith(compareByDescending<RearNotification> { it.alertTime }.thenByDescending { it.postTime }.thenBy { it.key })
             .take(RearSignals.MAX_NOTIFICATIONS)
+
+    /**
+     * Whether a request to dismiss [key] may be carried out: only a notification in [shown] (the
+     * last snapshot sent, so nothing the rear display was never told about) that the system lets
+     * be cleared.
+     */
+    fun mayDismiss(key: String, shown: List<RearNotification>): Boolean =
+        shown.any { it.key == key && it.clearable }
 
     /** Titles can be long (a whole subject line); nothing shows more than this. */
     const val MAX_TITLE = 60

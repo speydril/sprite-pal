@@ -20,9 +20,11 @@ import kotlinx.coroutines.launch
  *       [--ei display <id>]   # override the rear display id (persisted; --ei display -1 clears)
  *       [--es config '<json>']
  *       [--es id <actionId>]  # for cmd action: run that registered action, e.g. camera or wake
+ *       [--es arg <argument>] # ...with this argument, e.g. a key for notifications.dismiss
  *
  * Stand-ins for a chat app and a music player (see DebugSignals):
- *   --es cmd notify --es who <anna|masha|li|party|ben|all>   # post a sample notification
+ *   --es cmd notify --es who <anna|masha|li|party|ben|pinned|all>   # post a sample notification
+ *                                                     # (pinned cannot be cleared; the log shows each key)
  *   --es cmd cancel [--es who <id>]                          # remove one, or all
  *   --es cmd media-start [--es title T --es artist A]        # a playing media session
  *   --es cmd media-toggle | media-stop
@@ -55,7 +57,7 @@ class DebugRearReceiver : BroadcastReceiver() {
             "push" -> RearController.pushConfig(ctx, config).also { log("push ${config.toJson()}") }
             "action" -> when (val id = intent.getStringExtra("id")) {
                 null -> log("action: --es id <actionId> missing; registered: ${RearKit.registry.actions.map { it.id }}")
-                else -> RearController.runAction(ctx, id).also {
+                else -> RearController.runAction(ctx, id, intent.getStringExtra("arg")).also {
                     log("action $id (available: ${RearKit.registry.action(id)?.isAvailable(ctx)})")
                 }
             }

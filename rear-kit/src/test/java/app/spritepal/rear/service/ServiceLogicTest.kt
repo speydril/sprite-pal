@@ -58,6 +58,23 @@ class ActionDispatchTest {
         assertEquals(ActionDispatch.Decision.Run(wake), ActionDispatch.decide(wake, available = true, panelOn = true, shellReady = true))
     }
 
+    @Test fun `an argument within limits goes along, a long or malformed one refuses the request`() {
+        val key = "0|com.chat|9001|tag|10123"
+        assertEquals(ActionDispatch.Decision.Run(wake), ActionDispatch.decide(wake, true, panelOn = true, shellReady = true, argument = key))
+        assertEquals(ActionDispatch.Decision.Run(wake), ActionDispatch.decide(wake, true, true, true, argument = "Маша 🎉"))
+        assertEquals(ActionDispatch.Decision.Run(wake), ActionDispatch.decide(wake, true, true, true, argument = "k".repeat(RearAction.MAX_ARGUMENT_LENGTH)))
+        val refused = ActionDispatch.Decision.Skip("refused, bad argument")
+        assertEquals(refused, ActionDispatch.decide(wake, true, true, true, argument = "k".repeat(RearAction.MAX_ARGUMENT_LENGTH + 1)))
+        assertEquals(refused, ActionDispatch.decide(wake, true, true, true, argument = ""))
+        assertEquals(refused, ActionDispatch.decide(wake, true, true, true, argument = "   "))
+        assertEquals(refused, ActionDispatch.decide(wake, true, true, true, argument = "a\nb"))
+        assertEquals(refused, ActionDispatch.decide(wake, true, true, true, argument = "a\u0000b"))
+        assertEquals("a broken surrogate pair", refused, ActionDispatch.decide(wake, true, true, true, argument = "a\uD83Cb"))
+        assertEquals(refused, ActionDispatch.decide(wake, true, true, true, argument = "\uDF89"))
+        // No argument at all is how every other action is asked for.
+        assertEquals(ActionDispatch.Decision.Run(wake), ActionDispatch.decide(wake, true, true, true, argument = null))
+    }
+
     @Test fun `unknown ids are skipped whatever the state`() {
         val d = ActionDispatch.decide(null, available = false, panelOn = true, shellReady = true)
         assertEquals(ActionDispatch.Decision.Skip("unknown action"), d)
@@ -81,7 +98,7 @@ class ActionDispatchTest {
     @Test fun `the built-in actions are real registered actions`() {
         assertEquals("wake", WakeRearAction.id)
         assertEquals("camera", CameraRearAction.id)
-        assertEquals(listOf("wake", "camera", "media.playpause", "media.next", "media.previous"), app.spritepal.rear.RearKit.registry.actions.map { it.id })
+        assertEquals(listOf("wake", "camera", "media.playpause", "media.next", "media.previous", "notifications.dismiss"), app.spritepal.rear.RearKit.registry.actions.map { it.id })
     }
 }
 

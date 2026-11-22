@@ -21,12 +21,14 @@ been checked on real hardware.
 | Plug in the charger | Three excited hops with sparks |
 | Swipe right on the back screen (a quick flick, anywhere) | Looks that way with a hop, and the phone's camera opens on the back screen. Close the camera with Back (swipe in from the right edge of the back screen) or from the front screen, and the creature is back |
 | Leave it alone, lay the phone rear-down, or it's 23:00–07:00 | Curls up and sleeps; a tap wakes it |
-| A message arrives | A speech bubble by its head with the app's icon and the sender, for a few seconds; it looks up with a hop and a "!". Then the message rests as a small icon under the clock until you clear it on the phone. Asleep at night it only turns over |
+| A message arrives | A speech bubble by its head with the app's icon and the sender, for a few seconds; it looks up with a hop and a "!". Then the message rests as a small icon under the clock until you clear it. Asleep at night it only turns over |
+| Tap the icons under the clock | A list opens over the dimmed scene: each notification's app, sender and how long ago, newest first; drag to scroll. Swipe one sideways to dismiss it, on the phone too (ones the phone won't let you clear show a pin and stay). Tap outside the list or its header to close it; it also closes by itself after 20 s, or when the back screen dims |
 | Play music | The song shows in the sky and play/pause/skip buttons appear along the bottom; it sways and hums a note now and then |
 
 The time and date sit in the sky (24- or 12-hour, as the phone is set), drawn in the scene's
 own pixel style. Notifications show **only which app and who** (the notification's title, which
-for a chat is the sender), never the message: the back of the phone faces other people. Clock,
+for a chat is the sender), never the message, in the bubble and the list alike: the back of the
+phone faces other people. Clock,
 notifications and music can each be switched off in Settings ("On the back screen").
 Notifications and music need notification access (an optional setup step); without it the
 creature and the clock work as before. The buttons react to taps just above the bottom edge of
@@ -124,6 +126,9 @@ Not yet tried on the phone:
 8. **Notifications and music** (new): granting notification access on HyperOS; real chat apps'
    titles (sender names, group chats); real players (play/pause/skip, the strip appearing);
    whether taps in the bottom strip reach the buttons at all (the targets also reach above it).
+9. **The notification list** (new): opening it from the tray, scrolling, swiping a real chat
+   app's notification away (it should vanish from the phone's shade too), that the right edge of
+   the list is clear of the system's Back gesture, and that a tap in the lens column closes it.
 
 If something fails, open **Diagnostics** in the app and press **Copy**: it lists the displays, the
 measured rear-screen geometry, where the pet's task is and the last shell results.
@@ -168,9 +173,9 @@ Debug builds also accept adb commands, useful with an emulator and a fake second
 adb shell am broadcast -n app.spritepal/.debug.DebugRearReceiver -a app.spritepal.debug.REAR \
     --es cmd start --ei display 2      # also: status | stop | push | diag | grant
 adb shell am broadcast -n app.spritepal/.debug.DebugRearReceiver -a app.spritepal.debug.REAR \
-    --es cmd action --es id camera     # run any registered action (camera, wake)
+    --es cmd action --es id camera     # run any registered action (camera, wake); --es arg <argument>
 adb shell am broadcast -n app.spritepal/.debug.DebugRearReceiver -a app.spritepal.debug.REAR \
-    --es cmd notify --es who anna      # sample notifications: anna masha li party ben all; cancel
+    --es cmd notify --es who anna      # sample notifications: anna masha li party ben pinned all; cancel
 adb shell am broadcast -n app.spritepal/.debug.DebugRearReceiver -a app.spritepal.debug.REAR \
     --es cmd media-start               # a fake player: media-toggle, media-stop
 adb shell setprop debug.spritepal.camera com.android.settings/.Settings   # emulator: stand-in camera
