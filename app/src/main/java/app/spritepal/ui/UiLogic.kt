@@ -100,11 +100,22 @@ fun searchPick(results: List<SpriteEntry>, query: String): SpriteEntry? {
     return results.firstOrNull { it.number == exact }
 }
 
-/** The line above the grid, if any: why it is empty, or how to make a favourite. */
-enum class PickerNoteKind { LOADING, NO_MATCH, NO_FAVOURITES, FAVOURITE_HINT }
+/** Where reading the creature list stands. */
+enum class CatalogLoad { LOADING, READY, FAILED }
 
-fun pickerNote(loading: Boolean, empty: Boolean, searching: Boolean, filter: PickerFilter, hasFavourites: Boolean): PickerNoteKind? = when {
-    loading -> PickerNoteKind.LOADING
+/**
+ * The state after reading the creature list. An empty list is a failure too: the images are
+ * packed into the app at build time, so none at all means the build or install is broken.
+ */
+fun catalogLoad(result: Result<List<SpriteEntry>>): CatalogLoad =
+    if (result.getOrNull().isNullOrEmpty()) CatalogLoad.FAILED else CatalogLoad.READY
+
+/** The line above the grid, if any: why it is empty, or how to make a favourite. */
+enum class PickerNoteKind { LOADING, LOAD_FAILED, NO_MATCH, NO_FAVOURITES, FAVOURITE_HINT }
+
+fun pickerNote(catalog: CatalogLoad, empty: Boolean, searching: Boolean, filter: PickerFilter, hasFavourites: Boolean): PickerNoteKind? = when {
+    catalog == CatalogLoad.LOADING -> PickerNoteKind.LOADING
+    catalog == CatalogLoad.FAILED -> PickerNoteKind.LOAD_FAILED
     empty && searching -> PickerNoteKind.NO_MATCH
     empty && filter == PickerFilter.FAVOURITES -> PickerNoteKind.NO_FAVOURITES
     !hasFavourites && filter == PickerFilter.ALL -> PickerNoteKind.FAVOURITE_HINT
@@ -253,16 +264,14 @@ fun setupRows(s: SetupStatus): List<SetupItem> = SetupItem.entries.filter {
 /** Required rows not done yet; optional ones never count. */
 fun outstandingSetup(s: SetupStatus): List<SetupItem> = setupRows(s).filterNot { it.optional || isDone(it, s) }
 
-fun setupComplete(s: SetupStatus): Boolean = outstandingSetup(s).isEmpty()
-
 /**
  * True when the pet would be covered by Xiaomi's own rear screen the next time the phone is
- * locked, because that app is still active. Worth a word next to the main button.
+ * locked, because that app is still active. Raised as a strip under the preview (see [attention]).
  */
 fun xiaomiWillCover(s: SetupStatus?): Boolean =
     s != null && s.rearDisplayPresent && s.xiaomiRearApp == XiaomiRearAppState.ACTIVE
 
-/** Why "Show on back" is disabled; null when the pet can start. */
+/** Why the pet cannot start (the button then looks muted and leads to Setup); null when it can. */
 enum class StartBlocker { CHECKING, NO_BACK_SCREEN, SHIZUKU_NOT_INSTALLED, SHIZUKU_NOT_RUNNING, SHIZUKU_NOT_ALLOWED }
 
 /**

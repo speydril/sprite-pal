@@ -49,7 +49,10 @@ internal class SignalListenerService : NotificationListenerService() {
                 importance = ranking?.importance ?: NotificationManager.IMPORTANCE_DEFAULT,
                 media = n.extras?.containsKey(Notification.EXTRA_MEDIA_SESSION) == true ||
                     n.category == Notification.CATEGORY_TRANSPORT,
-                secret = n.visibility == Notification.VISIBILITY_SECRET,
+                // Hidden from the lock screen, by the app or by the user for this channel: not for
+                // the back of the phone either.
+                secret = n.visibility == Notification.VISIBILITY_SECRET ||
+                    ranking?.lockscreenVisibilityOverride == Notification.VISIBILITY_SECRET,
                 suspended = ranking?.isSuspended == true,
             )
         }

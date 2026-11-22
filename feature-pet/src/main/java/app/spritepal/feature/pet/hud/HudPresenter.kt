@@ -1,5 +1,6 @@
 package app.spritepal.feature.pet.hud
 
+import app.spritepal.rear.RearClock
 import app.spritepal.rear.RearSignals
 import app.spritepal.stage.Hud
 import app.spritepal.stage.HudClock
@@ -11,17 +12,38 @@ import java.time.LocalDate
  * phone's 12- or 24-hour format, when the signals carry one (the user may switch it off).
  * Notifications and music are not drawn in the world; they live in the rear display's native
  * layer. Pure: time comes in as arguments. An equal [Hud] means nothing to redraw.
+ *
+ * Asked on every simulation step, so the last [Hud] is kept and handed out again (the same
+ * instance) until what it shows changes: the minute, the date, or the clock in the signals.
  */
 class HudPresenter {
     private var signals = RearSignals.NONE
+
+    private var cached: Hud? = null
+    private var cachedClock: RearClock? = null
+    private var cachedHour = -1
+    private var cachedMinute = -1
+    private var cachedDate: LocalDate? = null
 
     fun setSignals(s: RearSignals) {
         signals = s
     }
 
     /** What the HUD shows at local time [hour]:[minute] on [date]. */
-    fun hud(hour: Int, minute: Int, date: LocalDate): Hud =
-        Hud(clock = signals.clock?.let { ClockText.clock(hour, minute, date, it.use24Hour) })
+    fun hud(hour: Int, minute: Int, date: LocalDate): Hud {
+        val clock = signals.clock ?: return Hud.NONE
+        val last = cached
+        if (last != null && clock == cachedClock && hour == cachedHour && minute == cachedMinute && date == cachedDate) {
+            return last
+        }
+        return Hud(clock = ClockText.clock(hour, minute, date, clock.use24Hour)).also {
+            cached = it
+            cachedClock = clock
+            cachedHour = hour
+            cachedMinute = minute
+            cachedDate = date
+        }
+    }
 }
 
 /** The clock as the HUD shows it. English abbreviations: the pixel font has Latin letters only. */

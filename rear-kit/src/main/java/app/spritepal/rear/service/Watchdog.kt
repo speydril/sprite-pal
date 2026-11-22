@@ -3,6 +3,7 @@ package app.spritepal.rear.service
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.os.SystemClock
+import app.spritepal.rear.host.RearLaunchConfig
 import app.spritepal.rear.shell.ShizukuBridge
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
@@ -86,7 +87,7 @@ internal class Watchdog(private val context: Context, private val report: (Panel
             show(PanelStatus.NO_DISPLAY)
             return@withLock
         }
-        val config = PanelState.savedConfig(context).toJson()
+        val config = RearLaunchConfig.sign(PanelState.savedConfig(context).toJson(), PanelState.launchToken(context))
         val now = SystemClock.elapsedRealtime()
         val wakeAt = wakeRequestedAt
         if (lend.expire(now)) RearLog.record("lend: ended, no guest showed up within ${RearLend.GRACE_MS / 1000} s")

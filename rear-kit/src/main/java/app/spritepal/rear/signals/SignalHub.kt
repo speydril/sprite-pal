@@ -60,7 +60,13 @@ internal object SignalHub {
     @Volatile private var mediaController: MediaController? = null
 
     private val rebuildNotifications = Runnable { rebuildNotifications(); send() }
-    private val refreshMedia = Runnable { mediaNow = media?.snapshot(); mediaController = media?.current; send() }
+    private val refreshMedia = Runnable {
+        // A player's session can go away, or hand over something odd, between the callback and
+        // this read: keep what was shown rather than take the signals thread down.
+        runCatching { mediaNow = media?.snapshot(); mediaController = media?.current }
+            .onFailure { Log.w(TAG, "media not readable: $it") }
+        send()
+    }
 
     /** The clock format or the language changed: the snapshot carries the format. */
     private val timeReceiver = object : BroadcastReceiver() {

@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,7 +50,10 @@ import androidx.compose.ui.platform.LocalContext
 fun PreviewPanel(config: PetConfig, showClock: Boolean, running: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     // Only the clock is previewed: notifications and music are the phone's, not samples.
-    val signals = if (showClock) RearSignals(clock = RearClock(DateFormat.is24HourFormat(context))) else RearSignals.NONE
+    // Remembered: a new instance would make the update below hand it to the view again, which
+    // draws a frame for it.
+    val is24h = DateFormat.is24HourFormat(context)
+    val signals = remember(showClock, is24h) { if (showClock) RearSignals(clock = RearClock(is24h)) else RearSignals.NONE }
     val ref = RearGeometry.XIAOMI_17_PRO
     // Percent corners are relative to the shorter side (the height here).
     val shape = RoundedCornerShape(percent = ref.cornerRadiusPx * 100 / ref.heightPx)

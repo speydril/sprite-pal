@@ -446,7 +446,14 @@ class PetView @JvmOverloads constructor(
                 }
             }
             mainHandler.post {
-                if (generation == loadGeneration && result != null) onSpritesLoaded(result, biome)
+                if (generation != loadGeneration) return@post
+                if (result != null) {
+                    onSpritesLoaded(result, biome)
+                } else {
+                    // Forget the failed key so the next attach or config change tries again;
+                    // the creature already shown (if any) stays meanwhile.
+                    requestedKey = null
+                }
             }
         }
     }

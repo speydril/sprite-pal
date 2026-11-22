@@ -156,12 +156,18 @@ internal class SheetLayer(
 
     private fun onFrame(nanos: Long) {
         if (!ticking) return
+        // Cleared before stepping: a step that comes to rest calls the sheet (onClosed, onPeekGone),
+        // which may start new motion from there and must be able to ask for frames itself.
+        ticking = false
         val dt = if (lastFrameNanos == 0L) 1f / 60f else ((nanos - lastFrameNanos) / 1e9f)
         lastFrameNanos = nanos
         var moving = false
         for (s in slots) if (s.phase == Phase.SETTLING) moving = s.stepSpring(dt) || moving
         moving = peek.step(dt) || moving
-        if (moving) choreographer.postFrameCallback(frame) else ticking = false
+        if (moving && !ticking) {
+            ticking = true
+            choreographer.postFrameCallback(frame)
+        }
     }
 
     // ================================================================ covering, Back, auto-close
@@ -416,8 +422,7 @@ internal class SheetLayer(
     inner class Peek {
         var owner: Slot? = null
             private set
-        var frame: GlassFrame? = null
-            private set
+        private var frame: GlassFrame? = null
         private val spring = Spring(stiffness = 300f, dampingRatio = 0.74f)
         private var offset = 0f
         private var settling = false

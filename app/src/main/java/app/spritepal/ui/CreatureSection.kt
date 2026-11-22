@@ -78,6 +78,7 @@ class CreatureActions(
 @Composable
 fun CreatureSection(
     catalog: List<SpriteEntry>,
+    catalogLoad: CatalogLoad,
     config: PetConfig,
     selected: SpriteEntry?,
     favourites: Set<String>,
@@ -122,7 +123,7 @@ fun CreatureSection(
         Box(Modifier.weight(1f)) {
             CreatureGrid(
                 visible = visible,
-                loading = catalog.isEmpty(),
+                catalogLoad = catalogLoad,
                 config = config,
                 selected = selected,
                 favourites = favourites,
@@ -140,7 +141,7 @@ fun CreatureSection(
 @Composable
 private fun CreatureGrid(
     visible: List<SpriteEntry>,
-    loading: Boolean,
+    catalogLoad: CatalogLoad,
     config: PetConfig,
     selected: SpriteEntry?,
     favourites: Set<String>,
@@ -161,11 +162,12 @@ private fun CreatureGrid(
         verticalArrangement = Arrangement.spacedBy(Pal.Gap),
         modifier = Modifier.fillMaxSize(),
     ) {
-        val note = pickerNote(loading, visible.isEmpty(), searching = query.isNotBlank(), filter, hasFavourites = favourites.isNotEmpty())
+        val note = pickerNote(catalogLoad, visible.isEmpty(), searching = query.isNotBlank(), filter, hasFavourites = favourites.isNotEmpty())
         if (note != null) {
             item(key = "note", span = { GridItemSpan(maxLineSpan) }, contentType = "note") {
                 when (note) {
                     PickerNoteKind.LOADING -> PickerNote(stringResource(R.string.picker_loading))
+                    PickerNoteKind.LOAD_FAILED -> PickerNote(stringResource(R.string.picker_load_failed))
                     PickerNoteKind.NO_MATCH -> PickerNote(
                         stringResource(
                             when (filter) {

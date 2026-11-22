@@ -22,8 +22,6 @@ internal class Deck {
     var currentId: String = ""
         private set
 
-    val atHome: Boolean get() = currentId == homeId
-
     /**
      * The row is now [ids], with [homeId] (one of them) as home. A current page that is no
      * longer in the row gives way to home; returns true when that happened.

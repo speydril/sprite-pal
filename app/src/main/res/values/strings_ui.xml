@@ -98,6 +98,7 @@
     <string name="picker_show_all">Show all</string>
     <string name="picker_no_favourites">No favourites yet. Long-press a creature, or tap the star above, to add one.</string>
     <string name="picker_loading">Loading creatures…</string>
+    <string name="picker_load_failed">The creature images could not be read. Reinstall the app, or rebuild it if you built it yourself.</string>
 
     <!-- Settings -->
     <string name="settings_size">Creature size</string>

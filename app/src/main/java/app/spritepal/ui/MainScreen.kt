@@ -27,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.spritepal.feature.pet.PetConfig
+import app.spritepal.feature.pet.sprites.SpriteEntry
 import kotlinx.coroutines.launch
 
 class HostActions(
@@ -80,23 +82,30 @@ private fun MainScreen(vm: MainViewModel, host: HostActions, scroll: SectionScro
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
 
-    val open: (Section) -> Unit = { target ->
-        focus.clearFocus()
-        if (target == vm.section) {
-            // The open tab again: back to its top, preview full size.
-            scope.launch { scroll.toTop(target) }
-            collapse.expand()
-        } else {
-            vm.section = target
-            // A tab opened at its top shows the preview at full size; one left scrolled keeps its size.
-            if (scroll.atTop(target)) collapse.expand()
+    val open: (Section) -> Unit = remember(vm, scroll, collapse, focus, scope) {
+        { target ->
+            focus.clearFocus()
+            if (target == vm.section) {
+                // The open tab again: back to its top, preview full size.
+                scope.launch { scroll.toTop(target) }
+                collapse.expand()
+            } else {
+                vm.section = target
+                // A tab opened at its top shows the preview at full size; one left scrolled keeps its size.
+                if (scroll.atTop(target)) collapse.expand()
+            }
         }
     }
-    // Straight to the steps, at the top where the first one left is.
-    val openSetup: () -> Unit = {
-        open(Section.SETUP)
-        scope.launch { scroll.setup.scrollTo(0) }
+    // Straight to the steps, at the top where the first one left is, so the preview is full
+    // size too (open() checks the old scroll position, before the scroll below lands).
+    val openSetup: () -> Unit = remember(open, scroll, collapse, scope) {
+        {
+            open(Section.SETUP)
+            scope.launch { scroll.setup.scrollTo(0) }
+            collapse.expand()
+        }
     }
+    val attentionActions = remember(host.setup, openSetup) { AttentionActions(host.setup, openSetup) }
     // The keyboard takes half the screen: give the search results the preview's room meanwhile.
     val imeVisible = WindowInsets.isImeVisible
     LaunchedEffect(imeVisible) {
@@ -121,30 +130,11 @@ private fun MainScreen(vm: MainViewModel, host: HostActions, scroll: SectionScro
             attention = attention(status, section),
             collapse = collapse,
             onPower = { if (power == PowerState.BLOCKED) openSetup() else vm.togglePower() },
-            attentionActions = AttentionActions(host.setup, openSetup),
+            attentionActions = attentionActions,
         )
         Box(Modifier.weight(1f).imePadding().nestedScroll(collapse)) {
             when (section) {
-                Section.CREATURE -> CreatureSection(
-                    catalog = vm.catalog,
-                    config = config,
-                    selected = selected,
-                    favourites = vm.favourites.collectAsStateWithLifecycle().value,
-                    recents = vm.recents.collectAsStateWithLifecycle().value,
-                    query = vm.query,
-                    filter = vm.filter,
-                    gridState = scroll.creature,
-                    actions = remember(vm) {
-                        CreatureActions(
-                            onQuery = { vm.query = it },
-                            onFilter = { vm.filter = it },
-                            onSelect = vm::select,
-                            onToggleFavourite = { vm.toggleFavourite(it) },
-                            onShiny = vm::setShiny,
-                            onFemale = vm::setFemale,
-                        )
-                    },
-                )
+                Section.CREATURE -> CreatureTab(vm, config, selected, scroll.creature)
                 Section.SETTINGS -> SettingsSection(
                     config = config,
                     panel = panel,
@@ -180,4 +170,36 @@ private fun MainScreen(vm: MainViewModel, host: HostActions, scroll: SectionScro
             BottomNav(section, setupBadge(status), open)
         }
     }
+}
+
+/**
+ * The creature tab with the picker's own state (search, filter, favourites, recents) read here,
+ * not in [MainScreen], so typing in search recomposes only this tab and leaves the header and
+ * the live preview alone.
+ */
+@Composable
+private fun CreatureTab(vm: MainViewModel, config: PetConfig, selected: SpriteEntry?, gridState: LazyGridState) {
+    val favourites by vm.favourites.collectAsStateWithLifecycle()
+    val recents by vm.recents.collectAsStateWithLifecycle()
+    CreatureSection(
+        catalog = vm.catalog,
+        catalogLoad = vm.catalogLoad,
+        config = config,
+        selected = selected,
+        favourites = favourites,
+        recents = recents,
+        query = vm.query,
+        filter = vm.filter,
+        gridState = gridState,
+        actions = remember(vm) {
+            CreatureActions(
+                onQuery = { vm.query = it },
+                onFilter = { vm.filter = it },
+                onSelect = vm::select,
+                onToggleFavourite = { vm.toggleFavourite(it) },
+                onShiny = vm::setShiny,
+                onFemale = vm::setFemale,
+            )
+        },
+    )
 }

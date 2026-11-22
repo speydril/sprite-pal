@@ -105,6 +105,14 @@ class ActionDispatchTest {
 class WatchdogPolicyTest {
     private val cooldown = WatchdogPolicy.RELAUNCH_COOLDOWN_MS
 
+    @Test fun `it looks every few seconds while either screen is lit, and rarely while both are dark`() {
+        assertEquals(WatchdogPolicy.TICK_MS, WatchdogPolicy.tickDelay(frontInteractive = true, rearOn = true))
+        assertEquals(WatchdogPolicy.TICK_MS, WatchdogPolicy.tickDelay(frontInteractive = true, rearOn = false))
+        assertEquals("locked with the pet lit", WatchdogPolicy.TICK_MS, WatchdogPolicy.tickDelay(frontInteractive = false, rearOn = true))
+        assertEquals(WatchdogPolicy.DARK_TICK_MS, WatchdogPolicy.tickDelay(frontInteractive = false, rearOn = false))
+        assertTrue(WatchdogPolicy.DARK_TICK_MS >= 5 * WatchdogPolicy.TICK_MS)
+    }
+
     @Test fun `an explicit start is served by a place-and-wake within the wake window only`() {
         assertEquals(TickStep.PlaceAndWake, WatchdogPolicy.plan(100_000, 99_000, 0, ignoreCooldown = false))
         val late = WatchdogPolicy.plan(100_000 + WatchdogPolicy.WAKE_WINDOW_MS, 100_000, 0, ignoreCooldown = false)

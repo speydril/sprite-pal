@@ -2,8 +2,9 @@ package app.spritepal.rear.shell;
 
 /**
  * Shell-side (uid 2000, via Shizuku) operations for the rear panel. Deliberately narrow: the
- * component that gets launched is fixed inside the service, the only free-form input is the
- * config JSON (validated, then passed as one argv element). There is no "run command" call: a
+ * component that gets launched is fixed inside the service, the only free-form inputs are the
+ * config JSON (validated, then passed as one argv element) and the package names of guests (only
+ * ever compared with what the system lists, never passed to a command). There is no "run command" call: a
  * RearAction that needs a new shell power adds one narrow method here.
  *
  * Every call returns a short human-readable result for diagnostics.
@@ -48,7 +49,7 @@ interface IRearService {
 
     /**
      * Open the camera on [displayId] the way Xiaomi's rear launcher does: am start --display N
-     * -f 0x30a08000 -n com.android.camera/.Camera. The component is fixed in the service (a debug
+     * -f <CameraTarget.START_FLAGS> -n com.android.camera/.Camera. The component is fixed in the service (a debug
      * build may swap it for a stand-in, see CameraTarget).
      */
     String startCamera(int displayId) = 11;

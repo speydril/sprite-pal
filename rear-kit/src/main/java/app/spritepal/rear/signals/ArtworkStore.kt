@@ -23,13 +23,25 @@ internal class ArtworkStore(private val cacheDir: File) {
     private var lastKey: String? = null
     private var last: RearArtwork? = null
 
-    /** The artwork for [packageName]'s [metadata], written if new; null when it has none. */
-    fun artworkFor(packageName: String, metadata: MediaMetadata?): RearArtwork? {
-        val bitmap = metadata?.let(::pick)
-        if (bitmap == null || bitmap.width <= 0 || bitmap.height <= 0) {
+    /**
+     * The artwork for [packageName]'s [metadata], written if new; null when it has none or it
+     * cannot be read. Never throws: a player's odd bitmap costs the cover, not the process.
+     */
+    fun artworkFor(packageName: String, metadata: MediaMetadata?): RearArtwork? = try {
+        store(packageName, metadata)
+    } catch (e: Exception) {
+        Log.w(TAG, "could not read artwork: $e")
+        null
+    }
+
+    private fun store(packageName: String, metadata: MediaMetadata?): RearArtwork? {
+        val picked = metadata?.let(::pick)
+        if (picked == null || picked.width <= 0 || picked.height <= 0) {
             clear()
             return null
         }
+        // A hardware bitmap (what image loaders hand players by default) has no readable pixels.
+        val bitmap = if (picked.config == Bitmap.Config.HARDWARE) picked.copy(Bitmap.Config.ARGB_8888, false) else picked
         val key = ArtworkKey.of(packageName, metadata.description?.title?.toString(), bitmap.width, bitmap.height) { x, y -> bitmap.getPixel(x, y) }
         val current = last
         if (key == lastKey && current != null && File(current.path).isFile) return current
@@ -47,8 +59,8 @@ internal class ArtworkStore(private val cacheDir: File) {
         RearArtwork.artworkDir(cacheDir).listFiles()?.forEach { it.delete() }
     }
 
-    private fun write(src: Bitmap): RearArtwork {
-        val readable = if (src.config == Bitmap.Config.HARDWARE) src.copy(Bitmap.Config.ARGB_8888, false) else src
+    /** [readable]: not a hardware bitmap. */
+    private fun write(readable: Bitmap): RearArtwork {
         val (w, h) = ArtworkKey.fit(readable.width, readable.height, MAX_SIDE)
         val scaled = if (w == readable.width && h == readable.height) readable else Bitmap.createScaledBitmap(readable, w, h, true)
         val bytes = ByteArrayOutputStream().use { out ->

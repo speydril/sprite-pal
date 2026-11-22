@@ -22,9 +22,20 @@ internal sealed interface TickStep {
 
 internal object WatchdogPolicy {
     const val TICK_MS = 6_000L
+    /** Between ticks while nobody can see the panel; see [tickDelay]. */
+    const val DARK_TICK_MS = 60_000L
     const val RELAUNCH_COOLDOWN_MS = 15_000L
     /** An explicit start still wakes the panel if Shizuku becomes ready within this window. */
     const val WAKE_WINDOW_MS = 60_000L
+
+    /**
+     * How long to wait for the next tick. Each tick starts two processes in the shell, so with
+     * the front screen off and the rear display dark (a phone locked for the night) it looks
+     * ten times less often: nobody sees the panel then and little moves it. The service ticks
+     * at once when either lights up again.
+     */
+    fun tickDelay(frontInteractive: Boolean, rearOn: Boolean): Long =
+        if (frontInteractive || rearOn) TICK_MS else DARK_TICK_MS
 
     /**
      * [wakeRequestedAtMs] is 0 when no explicit start is pending. [ignoreCooldown]: relaunch even

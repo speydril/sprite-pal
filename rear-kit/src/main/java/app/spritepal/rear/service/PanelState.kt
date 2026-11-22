@@ -6,6 +6,8 @@ import android.content.pm.ApplicationInfo
 import app.spritepal.rear.PanelConfig
 import app.spritepal.rear.RearConfig
 import app.spritepal.rear.RearKit
+import java.io.File
+import java.util.UUID
 
 /**
  * What the kit remembers across restarts: whether the panel is on (the user's intent, not what
@@ -57,6 +59,24 @@ internal object PanelState {
         if (!isDebuggable(context)) return
         prefs(context).edit().apply { if (id == null) remove(KEY_DEBUG_DISPLAY) else putInt(KEY_DEBUG_DISPLAY, id) }.apply()
     }
+
+    /**
+     * The launch token (see RearLaunchConfig.sign), made on first use; main process only. In a
+     * file of its own, not the preferences: the `:rear` process must see it however long it
+     * has been running, and preferences are read once per process.
+     */
+    fun launchToken(context: Context): String {
+        knownLaunchToken(context)?.let { return it }
+        val token = UUID.randomUUID().toString()
+        runCatching { tokenFile(context).writeText(token) }
+        return token
+    }
+
+    /** The launch token if one was ever made; either process. */
+    fun knownLaunchToken(context: Context): String? =
+        runCatching { tokenFile(context).readText().trim().ifEmpty { null } }.getOrNull()
+
+    private fun tokenFile(context: Context) = File(context.applicationContext.noBackupFilesDir, "rear_launch_token")
 
     fun isDebuggable(context: Context): Boolean =
         context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0

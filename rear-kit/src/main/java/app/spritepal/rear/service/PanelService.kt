@@ -9,6 +9,8 @@ import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
+import android.view.Display
 import app.spritepal.rear.RearController
 import app.spritepal.rear.RearKit
 import app.spritepal.rear.shell.ShizukuBridge
@@ -18,13 +20,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The main-process side of the rear panel while it is on: a foreground service that runs the
- * [Watchdog] every [WatchdogPolicy.TICK_MS], relights the rear after a lock ([LockRelight]) and
+ * [Watchdog] every [WatchdogPolicy.TICK_MS] (far less often while both screens are dark), relights the rear after a lock ([LockRelight]) and
  * runs actions the rear activity asks for ([ActionRunner]). This class is only the Android
  * plumbing around those: intents, receivers, the notification.
  */
@@ -37,6 +41,13 @@ internal class PanelService : Service() {
     private lateinit var lockRelight: LockRelight
     private lateinit var actions: ActionRunner
     private val displays by lazy { getSystemService(DisplayManager::class.java) }
+    private val power by lazy { getSystemService(PowerManager::class.java) }
+
+    /** Cuts the wait between two ticks short (a screen came on: things may have moved). */
+    private val tickNow = Channel<Unit>(Channel.CONFLATED)
+    @Volatile private var waitingInTheDark = false
+
+    private fun rearOn(): Boolean = displays.getDisplay(PanelState.displayId(this))?.state == Display.STATE_ON
 
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) {}
@@ -44,7 +55,10 @@ internal class PanelService : Service() {
 
         // Fires on every property change (brightness, refresh rate); LockRelight keeps only power edges.
         override fun onDisplayChanged(displayId: Int) {
-            if (displayId == PanelState.displayId(this@PanelService)) lockRelight.noteRearPower()
+            if (displayId != PanelState.displayId(this@PanelService)) return
+            lockRelight.noteRearPower()
+            // Lit again while the watchdog was on its slow, dark cadence: look now.
+            if (waitingInTheDark && rearOn()) tickNow.trySend(Unit)
         }
     }
 
@@ -53,11 +67,11 @@ internal class PanelService : Service() {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> lockRelight.onFrontScreenOff()
                 // Unlocking and waking can both move a show-when-locked task between displays.
-                Intent.ACTION_SCREEN_ON -> scope.launch { watchdog.tick() }
+                Intent.ACTION_SCREEN_ON -> tickNow.trySend(Unit)
                 Intent.ACTION_USER_PRESENT -> {
                     // After an unlock is when Shizuku gets restarted by hand: look for it eagerly.
                     ShizukuBridge.noteInterest()
-                    scope.launch { watchdog.tick() }
+                    tickNow.trySend(Unit)
                 }
             }
         }
@@ -122,7 +136,10 @@ internal class PanelService : Service() {
             loop = scope.launch {
                 while (isActive) {
                     watchdog.tick()
-                    delay(WatchdogPolicy.TICK_MS)
+                    val wait = WatchdogPolicy.tickDelay(power.isInteractive, rearOn())
+                    waitingInTheDark = wait > WatchdogPolicy.TICK_MS
+                    withTimeoutOrNull(wait) { tickNow.receive() }
+                    waitingInTheDark = false
                 }
             }
         } else if (actionId == null && intent?.action != ACTION_REQUEST_SIGNALS) {

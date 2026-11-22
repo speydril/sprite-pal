@@ -24,7 +24,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import app.spritepal.pet.SpriteWarp
+import app.spritepal.feature.pet.sprites.SpriteLoader
 import app.spritepal.stage.Biome
 import app.spritepal.stage.Biomes
 import app.spritepal.stage.Stage
@@ -39,6 +39,10 @@ internal class RawSprite(val argb: IntArray, val width: Int, val height: Int)
 @OptIn(ExperimentalCoroutinesApi::class)
 private val imageWork = Dispatchers.IO.limitedParallelism(3)
 
+/**
+ * A cheap decode for grid thumbnails only: soft edges are kept as drawn. Never judge the
+ * creature from it; the pet reads its pixels through [SpriteLoader.decode].
+ */
 internal fun decodeSprite(context: Context, path: String): RawSprite? {
     val opts = BitmapFactory.Options().apply { inScaled = false; inPreferredConfig = Bitmap.Config.ARGB_8888 }
     val bmp = context.assets.open(path).use { BitmapFactory.decodeStream(it, null, opts) } ?: return null
@@ -149,8 +153,9 @@ object SceneThumbnails {
         autoBiomes.get(path)?.let { return it }
         return withContext(imageWork) {
             autoBiomes.get(path) ?: runCatching {
-                val s = decodeSprite(context, path) ?: return@runCatching null
-                Biomes.forSprite(s.argb, SpriteWarp.analyze(s.argb, s.width, s.height))
+                // The pet's own decoding, so this names the scene the pet really gets.
+                val s = SpriteLoader.decode(context, path)
+                Biomes.forSprite(s.argb, s.info)
             }.getOrNull()?.also { autoBiomes.put(path, it) }
         }
     }

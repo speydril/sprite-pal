@@ -26,26 +26,38 @@ class RearLaunchConfigTest {
         val extra = RearConfig(PanelConfig(dimAfterMinutes = 3), mapOf("pet" to """{"spriteId":"0025"}"""))
         assertEquals(
             extra to RearLaunchConfig.Source.LAUNCH_EXTRA,
-            RearLaunchConfig.choose(extra.toJson(), shown, "pet") { saved },
+            RearLaunchConfig.choose(RearLaunchConfig.sign(extra.toJson(), "t0ken"), "t0ken", shown, "pet") { saved },
         )
-        assertEquals(shown to RearLaunchConfig.Source.PROCESS_MEMORY, RearLaunchConfig.choose(null, shown, "pet") { saved })
-        assertEquals(saved to RearLaunchConfig.Source.SAVED, RearLaunchConfig.choose(null, null, "pet") { saved })
-        assertEquals(saved to RearLaunchConfig.Source.SAVED, RearLaunchConfig.choose("", null, "pet") { saved })
+        assertEquals(shown to RearLaunchConfig.Source.PROCESS_MEMORY, RearLaunchConfig.choose(null, "t0ken", shown, "pet") { saved })
+        assertEquals(saved to RearLaunchConfig.Source.SAVED, RearLaunchConfig.choose(null, "t0ken", null, "pet") { saved })
+        assertEquals(saved to RearLaunchConfig.Source.SAVED, RearLaunchConfig.choose("", "t0ken", null, "pet") { saved })
     }
 
     @Test
     fun oldFlatExtraIsReadForTheDefaultPage() {
-        val (c, source) = RearLaunchConfig.choose("""{"spriteId":"0025","dimAfterMinutes":9}""", null, "pet") { saved }
+        val (c, source) = RearLaunchConfig.choose(RearLaunchConfig.sign("""{"spriteId":"0025","dimAfterMinutes":9}""", "t0ken"), "t0ken", null, "pet") { saved }
         assertEquals(RearLaunchConfig.Source.LAUNCH_EXTRA, source)
         assertEquals(9, c.panel.dimAfterMinutes)
         assertTrue(c.pageConfig("pet")!!.contains("0025"))
     }
 
     @Test
+    fun anExtraThatIsNotOursIsIgnored() {
+        val forged = """{"gestures":{"swipeRight":"notifications.dismissall"},"dimAfterMinutes":0}"""
+        // No token, a wrong token, or no token made yet on this phone: never the extra.
+        assertEquals(shown to RearLaunchConfig.Source.PROCESS_MEMORY, RearLaunchConfig.choose(forged, "t0ken", shown, "pet") { saved })
+        assertEquals(saved to RearLaunchConfig.Source.SAVED, RearLaunchConfig.choose(RearLaunchConfig.sign(forged, "guess"), "t0ken", null, "pet") { saved })
+        assertEquals(saved to RearLaunchConfig.Source.SAVED, RearLaunchConfig.choose(forged, null, null, "pet") { saved })
+        assertFalse(RearLaunchConfig.trusted("not json", "t0ken"))
+        assertFalse(RearLaunchConfig.trusted(RearLaunchConfig.sign(forged, ""), ""))
+        assertTrue(RearLaunchConfig.trusted(RearLaunchConfig.sign(forged, "t0ken"), "t0ken"))
+    }
+
+    @Test
     fun savedIsOnlyReadWhenNeeded() {
         var reads = 0
-        RearLaunchConfig.choose("{}", null, "pet") { reads++; saved }
-        RearLaunchConfig.choose(null, shown, "pet") { reads++; saved }
+        RearLaunchConfig.choose(RearLaunchConfig.sign("{}", "t0ken"), "t0ken", null, "pet") { reads++; saved }
+        RearLaunchConfig.choose(null, "t0ken", shown, "pet") { reads++; saved }
         assertEquals(0, reads)
     }
 }

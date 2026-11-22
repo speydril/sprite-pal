@@ -249,6 +249,12 @@ internal class TouchArbiter(var pulls: PullThresholds, swipes: SwipeThresholds) 
         }.also { swipe.abandon() }
     }
 
+    /** The host let go of what it was dragging: the rest of this touch is nobody's. */
+    fun drop() {
+        abandon()
+        route = Route.Nobody
+    }
+
     /** Cancelled, or a second finger: no pull or swipe from this touch any more. */
     fun abandon() {
         swipe.abandon()
@@ -304,8 +310,6 @@ internal class TouchArbiter(var pulls: PullThresholds, swipes: SwipeThresholds) 
         SheetEdge.BOTTOM -> dy
         null -> 0f
     }
-
-    /** How far [dy] moves away from [edge], i.e. opens a sheet there. */
 
     private fun take(to: Route, anchorY: Float): Outcome {
         route = to

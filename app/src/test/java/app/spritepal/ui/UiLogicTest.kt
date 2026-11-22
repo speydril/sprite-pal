@@ -131,12 +131,20 @@ class UiLogicTest {
     }
 
     @Test fun `picker note explains an empty grid, else hints at favourites on the full list`() {
-        assertEquals(PickerNoteKind.LOADING, pickerNote(loading = true, empty = true, searching = false, PickerFilter.ALL, hasFavourites = false))
-        assertEquals(PickerNoteKind.NO_MATCH, pickerNote(false, empty = true, searching = true, PickerFilter.FAVOURITES, hasFavourites = true))
-        assertEquals(PickerNoteKind.NO_FAVOURITES, pickerNote(false, empty = true, searching = false, PickerFilter.FAVOURITES, hasFavourites = false))
-        assertEquals(PickerNoteKind.FAVOURITE_HINT, pickerNote(false, empty = false, searching = false, PickerFilter.ALL, hasFavourites = false))
-        assertNull(pickerNote(false, empty = false, searching = false, PickerFilter.RECENT, hasFavourites = false))
-        assertNull(pickerNote(false, empty = false, searching = false, PickerFilter.ALL, hasFavourites = true))
+        assertEquals(PickerNoteKind.LOADING, pickerNote(CatalogLoad.LOADING, empty = true, searching = false, PickerFilter.ALL, hasFavourites = false))
+        assertEquals(PickerNoteKind.LOAD_FAILED, pickerNote(CatalogLoad.FAILED, empty = true, searching = false, PickerFilter.ALL, hasFavourites = false))
+        assertEquals(PickerNoteKind.LOAD_FAILED, pickerNote(CatalogLoad.FAILED, empty = true, searching = true, PickerFilter.FAVOURITES, hasFavourites = true))
+        assertEquals(PickerNoteKind.NO_MATCH, pickerNote(CatalogLoad.READY, empty = true, searching = true, PickerFilter.FAVOURITES, hasFavourites = true))
+        assertEquals(PickerNoteKind.NO_FAVOURITES, pickerNote(CatalogLoad.READY, empty = true, searching = false, PickerFilter.FAVOURITES, hasFavourites = false))
+        assertEquals(PickerNoteKind.FAVOURITE_HINT, pickerNote(CatalogLoad.READY, empty = false, searching = false, PickerFilter.ALL, hasFavourites = false))
+        assertNull(pickerNote(CatalogLoad.READY, empty = false, searching = false, PickerFilter.RECENT, hasFavourites = false))
+        assertNull(pickerNote(CatalogLoad.READY, empty = false, searching = false, PickerFilter.ALL, hasFavourites = true))
+    }
+
+    @Test fun `a catalog that cannot be read, or reads empty, is a failure, not loading`() {
+        assertEquals(CatalogLoad.READY, catalogLoad(Result.success(catalog)))
+        assertEquals(CatalogLoad.FAILED, catalogLoad(Result.success(emptyList())))
+        assertEquals(CatalogLoad.FAILED, catalogLoad(Result.failure(java.io.IOException("no assets"))))
     }
 
     // ---------------------------------------------------------------------------- variants
@@ -257,7 +265,6 @@ class UiLogicTest {
 
     @Test fun `everything done means nothing outstanding`() {
         assertTrue(outstandingSetup(allDone).isEmpty())
-        assertTrue(setupComplete(allDone))
         assertFalse(SetupItem.BACK_SCREEN in setupRows(allDone))
     }
 
@@ -371,7 +378,7 @@ class UiLogicTest {
     @Test fun `notification access is listed but optional`() {
         assertTrue(SetupItem.NOTIFICATION_ACCESS in setupRows(allDone))
         assertFalse(isDone(SetupItem.NOTIFICATION_ACCESS, allDone))
-        assertTrue(setupComplete(allDone))
+        assertTrue(outstandingSetup(allDone).isEmpty())
         assertFalse(SetupItem.NOTIFICATION_ACCESS in outstandingSetup(firstRun))
         assertTrue(isDone(SetupItem.NOTIFICATION_ACCESS, allDone.copy(notificationAccess = true)))
     }

@@ -9,10 +9,16 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
     </queries>
+    <!-- The sample notifications the debug receiver posts (cmd notify) need this. The release
+         build does not ask for it, on purpose: see the kit's manifest. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application>
+        <!-- Exported so adb can reach it, but only senders holding DUMP may: the adb shell has it,
+             ordinary apps cannot get it. -->
         <receiver
             android:name=".debug.DebugRearReceiver"
-            android:exported="true">
+            android:exported="true"
+            android:permission="android.permission.DUMP">
             <intent-filter>
                 <action android:name="app.spritepal.debug.REAR" />
             </intent-filter>

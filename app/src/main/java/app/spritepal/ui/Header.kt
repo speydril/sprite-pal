@@ -43,7 +43,9 @@ class AttentionActions(
 /**
  * Everything that stays put above the tabs: the name and the on/off button, the live preview
  * (shrinks while a list is scrolled), the caption, and a strip when something needs fixing.
- * Its own scope so list scrolling and picker state do not recompose it.
+ * Takes nothing of the picker's state (search, filter, favourites and recents are read inside
+ * the creature tab) and reads the collapse only at layout, so neither typing in search nor
+ * scrolling a list recomposes it.
  */
 @Composable
 fun Header(
@@ -57,10 +59,12 @@ fun Header(
     onPower: () -> Unit,
     attentionActions: AttentionActions,
 ) {
+    // Width is read during layout, not composition: collapsing relayouts, never recomposes.
+    // Remembered so the preview gets the same modifier on every recomposition.
+    val previewWidth = remember(collapse) { Modifier.layoutWidthFraction { collapse.widthFraction } }
     Column(Modifier.padding(horizontal = Pal.Gutter), horizontalAlignment = Alignment.CenterHorizontally) {
         TopBar(power, onPower)
-        // Width is read during layout, not composition: collapsing relayouts, never recomposes.
-        PreviewPanel(config, showClock, running, Modifier.layoutWidthFraction { collapse.widthFraction })
+        PreviewPanel(config, showClock, running, previewWidth)
         Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(

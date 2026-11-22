@@ -10,7 +10,7 @@ import app.spritepal.rear.shell.CameraTarget
 
 /**
  * Built-in: opens the phone's camera on the rear display, as Xiaomi's own rear screen does on a
- * swipe left. The display is lent to the camera (and the gallery it may open) for as long as it
+ * swipe. The display is lent to the camera (and the gallery it may open) for as long as it
  * is in front; when the user closes it (system Back on the rear, or from the front screen) the
  * panel is in front again and the camera's leftover tasks are removed.
  *

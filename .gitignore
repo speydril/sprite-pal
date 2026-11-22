@@ -6,3 +6,4 @@ local.properties
 .DS_Store
 tools/sprite-lab/out/
 __pycache__/
+.kotlin/

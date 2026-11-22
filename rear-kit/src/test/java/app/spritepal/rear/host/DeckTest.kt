@@ -14,14 +14,13 @@ class DeckTest {
     @Test fun `it starts on the home page`() {
         val d = deck("pet", "music")
         assertEquals("pet", d.currentId)
-        assertTrue(d.atHome)
+        assertEquals(d.homeId, d.currentId)
     }
 
     @Test fun `the page follows the finger - left brings in the one to the right, right the one to the left`() {
         val d = deck("pet", "music", "more")
         assertEquals("music", d.neighbour(ShellGesture.SWIPE_LEFT))
         d.go("music")
-        assertFalse(d.atHome)
         assertEquals("more", d.neighbour(ShellGesture.SWIPE_LEFT))
         assertEquals("pet", d.neighbour(ShellGesture.SWIPE_RIGHT))
     }

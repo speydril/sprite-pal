@@ -31,8 +31,9 @@
         <meta-data android:name="moe.shizuku.client.V3_SUPPORT" android:value="true" />
 
         <!-- Rear panel host. exported: started by the shell user (uid 2000) via Shizuku, which
-             cannot start non-exported activities; it only shows registered pages, so outside
-             starts are harmless. Own process: sharing one with the front UI made the panel go
+             cannot start non-exported activities. An outside start can only bring up the
+             registered pages: settings are taken only from a launch that carries this app's
+             own token (RearLaunchConfig), and actions only run while the panel is on. Own process: sharing one with the front UI made the panel go
              dark when the app was backgrounded. Its class name is what the shell starts, so it
              stays app.spritepal.rear.RearActivity. -->
         <activity

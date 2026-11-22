@@ -19,7 +19,9 @@ import app.spritepal.stage.Stage
 import app.spritepal.stage.StageStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -42,6 +44,30 @@ class HudPresenterTest {
         val m = RearMedia("com.music", "Music", "Song", "Artist", true, true, true, true)
         p.setSignals(RearSignals(RearClock(true), listOf(n), m))
         assertEquals(Hud(clock = HudClock("12:41", "", "Sun 22 Nov")), p.hud(12, 41, day))
+    }
+
+    @Test fun `the same hud is handed out until the minute, the date or the format changes`() {
+        val p = HudPresenter()
+        assertSame(Hud.NONE, p.hud(12, 41, day))
+        p.setSignals(RearSignals(clock = RearClock(true)))
+        val first = p.hud(12, 41, day)
+        assertSame(first, p.hud(12, 41, day))
+        // Other signals with the same clock change nothing the HUD shows.
+        p.setSignals(RearSignals(clock = RearClock(true), media = RearMedia("m", "M", "Song", "", true, true, true, true)))
+        assertSame(first, p.hud(12, 41, day))
+
+        val nextMinute = p.hud(12, 42, day)
+        assertNotSame(first, nextMinute)
+        assertEquals(HudClock("12:42", "", "Sun 22 Nov"), nextMinute.clock)
+        val nextDay = p.hud(12, 42, day.plusDays(1))
+        assertEquals(HudClock("12:42", "", "Mon 23 Nov"), nextDay.clock)
+        p.setSignals(RearSignals(clock = RearClock(false)))
+        assertEquals(HudClock("12:42", "PM", "Mon 23 Nov"), p.hud(12, 42, day.plusDays(1)).clock)
+        // Clock switched off, then on again: shown again, at the current time.
+        p.setSignals(RearSignals.NONE)
+        assertSame(Hud.NONE, p.hud(12, 43, day))
+        p.setSignals(RearSignals(clock = RearClock(true)))
+        assertEquals(HudClock("12:43", "", "Sun 22 Nov"), p.hud(12, 43, day).clock)
     }
 
     @Test fun `clock text in both formats`() {

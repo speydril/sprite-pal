@@ -110,10 +110,10 @@ class RearActivity : Activity() {
             addAction(ACTION_SIGNALS)
         }, RECEIVER_NOT_EXPORTED)
         readGeometry()
-        // An intent without the extra (a re-creation, or a start by anything but our shell
+        // An intent without our extra (a re-creation, or a start by anything but our shell
         // service) used to show the bare defaults until the real settings arrived.
         val (initial, source) = RearLaunchConfig.choose(
-            intent?.getStringExtra(EXTRA_CONFIG), lastShown, RearKit.registry.defaultPageId,
+            intent?.getStringExtra(EXTRA_CONFIG), PanelState.knownLaunchToken(this), lastShown, RearKit.registry.defaultPageId,
         ) { PanelState.savedConfig(this) }
         applyConfig(initial, source.name.lowercase())
         // What this process last received shows at once; the main process sends the current
@@ -124,6 +124,11 @@ class RearActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         val json = intent.getStringExtra(EXTRA_CONFIG) ?: return
+        // This activity is exported: settings are only taken from a launch of our own.
+        if (!RearLaunchConfig.trusted(json, PanelState.knownLaunchToken(this))) {
+            Log.w(TAG, "a start with settings that are not ours: ignored")
+            return
+        }
         // Only adopt intents that carry a config, so a later re-creation still finds one.
         setIntent(intent)
         applyConfig(parse(json), "new intent")
@@ -221,6 +226,10 @@ class RearActivity : Activity() {
         val actionId = config.panel.actionFor(gesture, available)
         return when {
             actionId == null -> false.also { Log.i(TAG, "gesture $gesture -> nothing") }
+            // Actions that act on something named (dismiss this notification) are for pages
+            // and sheets to ask for, never for a bare swipe.
+            registry.action(actionId)?.offeredForGestures == false ->
+                false.also { Log.i(TAG, "gesture $gesture -> $actionId, not a gesture's action: nothing done") }
             // Bound earlier to an action this build or this phone does not have: nothing happens.
             !available(actionId) -> false.also { Log.i(TAG, "gesture $gesture -> $actionId, not available here: nothing done") }
             else -> {

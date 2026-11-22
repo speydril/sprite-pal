@@ -34,7 +34,13 @@ object SpriteLoader {
         return LoadedSprites(entry.id, front, back)
     }
 
-    private fun decode(context: Context, path: String): SpritePixels {
+    /**
+     * Decodes the sprite image at asset [path] exactly as the pet gets it: not premultiplied,
+     * alpha made binary, analysed for the warp. Anything that judges the creature's pixels (the
+     * "auto" scene, say) should read them through here so it sees what the pet sees.
+     * Throws if the image cannot be decoded.
+     */
+    fun decode(context: Context, path: String): SpritePixels {
         val opts = BitmapFactory.Options().apply {
             inScaled = false
             inPreferredConfig = Bitmap.Config.ARGB_8888

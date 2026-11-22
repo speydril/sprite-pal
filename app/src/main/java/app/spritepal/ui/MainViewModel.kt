@@ -48,6 +48,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     var catalog by mutableStateOf<List<SpriteEntry>>(emptyList())
         private set
+    /** Whether [catalog] is still being read, was read, or could not be read. */
+    var catalogLoad by mutableStateOf(CatalogLoad.LOADING)
+        private set
     var status by mutableStateOf<SetupStatus?>(null)
         private set
 
@@ -78,7 +81,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         section = initialSection(status)
         RearController.pushConfig(app, store.rearConfig())
         viewModelScope.launch {
-            catalog = withContext(Dispatchers.IO) { runCatching { SpriteCatalog.entries(app) }.getOrDefault(emptyList()) }
+            val result = withContext(Dispatchers.IO) { runCatching { SpriteCatalog.entries(app) } }
+            catalog = result.getOrDefault(emptyList())
+            catalogLoad = catalogLoad(result)
             // Warm what the first screen shows: the selected creature's look and scene, then
             // the top of the grid. All off the main thread; the caches are bounded.
             selectedEntry()?.let { e ->

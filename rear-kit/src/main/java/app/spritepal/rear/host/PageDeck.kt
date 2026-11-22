@@ -45,8 +45,6 @@ internal class PageDeck(
     /** The page that is showing (or sliding in). */
     val current: RearPageInstance? get() = (visitor ?: home)?.instance
 
-    val atHome: Boolean get() = visitor == null
-
     // ================================================================ what the pages are told
 
     /** New settings: (re)builds the row, creates the home page if it changed, hands out settings. */
@@ -58,13 +56,14 @@ internal class PageDeck(
             return
         }
         if (home?.page?.id != homePage.id) {
-            dropVisitor()
-            home?.let { destroy(it) }
-            home = null
-            deck.set(emptyList(), "")
+            // Built before the old one goes: a home page that cannot be built leaves things as they are.
             val created = create(homePage) ?: return
+            dropVisitor()
+            val old = home
             home = created
-            shell.show(created.view) { old -> shell.page.removeView(old) }
+            deck.set(emptyList(), "")
+            shell.show(created.view) { view -> shell.page.removeView(view) }
+            old?.let { destroy(it) }
         }
         val row = registry.pages
             .filter { p -> p.id == homePage.id || guarded(p.id, "inDeck") { p.inDeck(c.panel) } == true }

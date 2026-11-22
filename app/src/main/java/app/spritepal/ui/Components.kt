@@ -240,18 +240,10 @@ fun FitText(
 }
 
 @Composable
-fun SettingBlock(title: String, body: String, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null, below: (@Composable () -> Unit)? = null) {
+fun SettingBlock(title: String, body: String, modifier: Modifier = Modifier, below: (@Composable () -> Unit)? = null) {
     Column(modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.bodyMedium, color = Pal.Text)
-                Text(body, style = MaterialTheme.typography.bodySmall, color = Pal.TextMuted)
-            }
-            if (trailing != null) {
-                Spacer(Modifier.width(12.dp))
-                trailing()
-            }
-        }
+        Text(title, style = MaterialTheme.typography.bodyMedium, color = Pal.Text)
+        Text(body, style = MaterialTheme.typography.bodySmall, color = Pal.TextMuted)
         if (below != null) {
             Spacer(Modifier.height(10.dp))
             below()

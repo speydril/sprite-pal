@@ -105,14 +105,17 @@ app.spritepal/app.spritepal.rear.RearActivity --es config '<json>'`; if the task
 that display, start on the front and `am display move-stack`; then `input -d <id> keyevent
 KEYCODE_WAKEUP`. Nothing else ever wakes a display, except the lock relight below.
 
-**Showing.** `RearActivity` picks its document (launch extra, else what this process last showed,
+**Showing.** `RearActivity` picks its document (the launch extra if it carries this app's launch
+token, since the activity is exported and anyone can start it: `RearLaunchConfig.sign` /
+`trusted`; else what this process last showed,
 else the saved one), creates the home page `PanelConfig.pageId` names (default: the first registered; the other
 pages of the deck are created when swiped to), puts its view in `ShellGestureLayout` and creates every registered sheet's instance (see
 [Sheets](#sheets)). Window: show-when-locked, cutout mode always, bars
 hidden, keep-screen-on only while on the rear display, MIUI double-tap opt-out. Any touch undims;
 `Dimmer` dims after `dimAfterMinutes`.
 
-**Watchdog.** Every 6 s (`WatchdogPolicy.TICK_MS`) `Watchdog.tick` asks the shell
+**Watchdog.** Every 6 s (`WatchdogPolicy.TICK_MS`; every 60 s while the front screen is off and
+the rear display dark, and at once when either lights up) `Watchdog.tick` asks the shell
 `ensureOnRear`: moved to another display, moved back; gone, or covered by another app's visible
 task, relaunched at most once per 15 s (unless the display is lent to that app, see below); never
 woken. Each shell call re-checks "still on" first,

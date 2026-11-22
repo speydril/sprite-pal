@@ -46,8 +46,6 @@ internal class ShellGestureLayout(
         private set
 
     private val arbiter = TouchArbiter(PullThresholds.forDensity(density), SwipeThresholds.forDensity(density))
-    val touchSlopPx: Float get() = arbiter.pulls.slopPx
-
     private val velocity = VelocityEstimator()
     private var pointerId = INVALID_POINTER
     /** Who gets the events of the touch in progress; null: nobody (the host has it, or no one). */
@@ -202,6 +200,7 @@ internal class ShellGestureLayout(
                 else -> {
                     // A second finger: no pull or swipe from this touch; whoever has it keeps it.
                     arbiter.abandon()
+                    if (action == MotionEvent.ACTION_POINTER_UP && ev.getPointerId(ev.actionIndex) == pointerId) releaseDrag()
                     target?.let { deliver(it, ev) }
                 }
             }
@@ -304,6 +303,20 @@ internal class ShellGestureLayout(
         val dy = (y - downY) / density
         if (kotlin.math.abs(dx) < MISSED_FLICK_NOTE_DP) return
         Log.i(TAG, "no swipe: ${dx.toInt()} dp sideways, ${dy.toInt()} dp down, ${timeMs - downAt} ms, touch $downClaim")
+    }
+
+    /**
+     * The finger that was dragging a sheet or the peek lifted while another is still down: the
+     * drag ends here, where that finger was, and the other finger moves nothing.
+     */
+    private fun releaseDrag() {
+        when (val r = arbiter.route) {
+            is Route.DragSheet -> sheets.slotAt(r.edge)?.release(velocity.perSecond())
+            Route.DragPeek -> sheets.peek.release(velocity.perSecond())
+            else -> return
+        }
+        arbiter.drop()
+        sheets.discardPrepared()
     }
 
     private fun onCancel(ev: MotionEvent) {
