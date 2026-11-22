@@ -113,8 +113,26 @@ class SwipeRecognizerTest {
         assertNull(swipe(recognizer(), 400f, 100f, 650f, 300f, ms = 200)) // dx 250 < 2 * dy 200
     }
 
-    @Test fun `a touch the page claims is never a swipe`() {
-        assertNull(swipe(recognizer(), 700f, 300f, 300f, 300f, ms = 150, claimed = true))
+    @Test fun `a decisive flick is a swipe even on a touch the page claims`() {
+        // 400 px (over twice the plain distance) in 150 ms, dead level.
+        assertEquals(ShellGesture.SWIPE_LEFT, swipe(recognizer(), 700f, 300f, 300f, 300f, ms = 150, claimed = true))
+    }
+
+    @Test fun `a rub or a short swipe on a claimed touch stays with the page`() {
+        // Far enough for an unclaimed swipe, not for a claimed one.
+        assertNull(swipe(recognizer(), 700f, 300f, 460f, 300f, ms = 150, claimed = true))
+        // Far enough, but as slow as an ordinary swipe is allowed to be.
+        assertNull(swipe(recognizer(), 700f, 300f, 300f, 300f, ms = 350, claimed = true))
+        // Far and fast, but slanted.
+        assertNull(swipe(recognizer(), 700f, 300f, 300f, 140f, ms = 150, claimed = true))
+    }
+
+    @Test fun `a press and hold then a throw on a claimed touch is not a swipe`() {
+        val r = recognizer()
+        r.down(700f, 300f, 0L, claimedByPage = true)
+        assertNull(r.move(700f, 300f, 260L)) // held: the page has picked it up
+        assertNull(r.move(300f, 300f, 320L))
+        assertNull(r.up(200f, 300f, 340L))
     }
 
     @Test fun `swipes may not start in the Back band or the bottom strip`() {
