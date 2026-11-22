@@ -24,7 +24,6 @@ import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.View
 import app.spritepal.feature.pet.PetConfig
-import app.spritepal.feature.pet.hud.AndroidHudArt
 import app.spritepal.feature.pet.hud.HudPresenter
 import app.spritepal.feature.pet.sprites.LoadedSprites
 import app.spritepal.feature.pet.sprites.SpriteLoader
@@ -37,18 +36,15 @@ import app.spritepal.pet.PetFrame
 import app.spritepal.pet.PetSim
 import app.spritepal.pet.Pets
 import app.spritepal.pet.SpritePose
-import app.spritepal.rear.MediaActions
 import app.spritepal.rear.RearSignals
 import app.spritepal.stage.Biome
 import app.spritepal.stage.Biomes
 import app.spritepal.stage.Hud
-import app.spritepal.stage.HudButton
 import app.spritepal.stage.HudMetrics
 import app.spritepal.stage.Stage
 import app.spritepal.stage.StageStyle
 import java.time.LocalDate
 import java.time.LocalDateTime
-import kotlin.math.roundToInt
 import java.util.concurrent.Executors
 
 /**
@@ -66,16 +62,14 @@ import java.util.concurrent.Executors
  * or sleeps; a step is drawn only when the stage says its pixels would change; between steps
  * the loop waits for the next due vsync instead of waking on all of them. Anything from outside
  * the simulation (touch, shake, charger, config, sprite, size, keep-out, signals) forces a
- * drawn frame and full rate at once.
+ * drawn frame and full rate at once. While a sheet covers it ([setCovered]) the loop stops
+ * altogether: the last frame stays on screen, frosted by the host.
  *
- * The HUD (clock, notification bubble and tray, now-playing strip, the notification list) is
- * decided by [HudPresenter] from the signals the host hands over ([setSignals]) and drawn by the
- * stage into the same world. It changes the picture only when what it shows changes (the minute,
- * a bubble coming or going, a marquee step, a button press, the list moving), so it does not
- * defeat frame skipping: an open list nobody touches draws nothing.
- *
- * While the list is open every touch is its own (the creature gets none; a touch outside the
- * panel only closes it), and [claimsTouch] says so, so no shell swipe starts there either.
+ * The clock is decided by [HudPresenter] from the signals the host hands over ([setSignals]) and
+ * drawn by the stage into the same world; it changes the picture once a minute. The signals also
+ * drive the creature's own reactions ([SignalReactions]): a perk-up when a notification arrives,
+ * a sway while music plays. Notifications and music themselves are shown by the host's native
+ * layer, not here.
  */
 class PetView @JvmOverloads constructor(
     context: Context,
@@ -88,24 +82,14 @@ class PetView @JvmOverloads constructor(
     private var config = PetConfig()
     private var keepOutLeftPx = 0
     private var keepOutRightPx = 0
-    private var reservedBottomPx = 0
     private var cornerPx = 0
+    /** A sheet of the host covers the view: nothing steps, nothing is drawn. */
+    private var covered = false
 
-    // ---- HUD
-    private val hudPresenter = HudPresenter(AndroidHudArt())
+    // ---- HUD and reactions
+    private val hudPresenter = HudPresenter()
+    private val reactions = SignalReactions()
     private var hud: Hud = Hud.NONE
-    /** The pointer pressing a strip button; the rest of that touch is the button's. */
-    private var buttonPointer = INVALID_POINTER
-    private var lastFootX = Float.NaN
-
-    /** The pointer the notification list (or the tray) owns; the rest of that touch is the list's. */
-    private var listPointer = INVALID_POINTER
-
-    /** Called with a [MediaActions] id when a strip button is tapped. */
-    var onMediaAction: ((String) -> Unit)? = null
-
-    /** Called with a notification's key when it is swiped away in the list. */
-    var onDismissNotification: ((String) -> Unit)? = null
 
     // ---- world
     private var geometry: WorldGeometry? = null
@@ -229,11 +213,17 @@ class PetView @JvmOverloads constructor(
     fun setDimmed(dimmed: Boolean) {
         if (dimmed == this.dimmed) return
         this.dimmed = dimmed
-        if (dimmed && hudPresenter.list.isOpen) {
-            guarded("list close") { hudPresenter.list.close(SystemClock.uptimeMillis()) }
-            redraw()
-        }
         updateSensors()
+    }
+
+    /**
+     * Something of the host's covers the whole view (a sheet, frosted over it): the loop stops
+     * and the last frame stays; any touch in progress is cancelled. Uncovered, it carries on.
+     */
+    fun setCovered(covered: Boolean) {
+        if (covered == this.covered) return
+        this.covered = covered
+        updateRunning()
     }
 
     /**
@@ -249,51 +239,32 @@ class PetView @JvmOverloads constructor(
         redraw()
     }
 
-    /**
-     * The strip along the bottom where the system takes touches (no touch target goes there)
-     * and the corner radius, in view pixels. The HUD lays itself out around them.
-     */
-    fun setReserved(bottomPx: Int, cornerPx: Int) {
-        if (bottomPx == reservedBottomPx && cornerPx == this.cornerPx) return
-        reservedBottomPx = bottomPx
+    /** The display's corner radius, in view pixels: the date keeps clear of it. */
+    fun setCorner(cornerPx: Int) {
+        if (cornerPx == this.cornerPx) return
         this.cornerPx = cornerPx
         applyHudMetrics()
         redraw()
     }
 
     /**
-     * What the HUD may show: clock format, notifications, what is playing ([RearSignals]). A
-     * notification that just alerted makes the creature perk up (calmly; see PetEvent.Alert).
+     * The phone's signals ([RearSignals]): the clock format for the sky, and what the creature
+     * reacts to. A notification that just arrived makes it perk up (calmly; see PetEvent.Alert),
+     * looking up toward where the host's card peeks in, above the middle of the free area.
      */
     fun setSignals(signals: RearSignals) {
-        val now = SystemClock.uptimeMillis()
+        hudPresenter.setSignals(signals)
+        val alert = guarded("reactions") { reactions.onSignals(signals) } == true
         val g = geometry
-        val foot = lastFootX.takeIf { !it.isNaN() } ?: (g?.visibleWidth?.div(2f) ?: 0f)
-        // The bubble goes to the side with more room.
-        val mid = g?.let { (it.toWorldX(keepOutLeftPx.toFloat()) + it.visibleWidth - it.toWorldX(keepOutRightPx.toFloat())) / 2f } ?: foot
-        val side = if (foot < mid) 1 else -1
-        val alert = guarded("hud signals") { hudPresenter.setSignals(signals, now, side) } == true
-        if (alert) dispatch(listOf(PetEvent.Alert(foot + side * ALERT_REACH)))
+        if (alert && g != null) {
+            val middle = (keepOutLeftPx + width - keepOutRightPx) / 2f
+            dispatch(listOf(PetEvent.Alert(g.toWorldX(middle))))
+        }
         redraw()
     }
 
-    /**
-     * True when a touch starting at ([viewX], [viewY]) is this view's own: anywhere while the
-     * notification list is open, on the tray, on the creature, or on a strip button.
-     */
-    fun claimsTouch(viewX: Float, viewY: Float): Boolean =
-        listClaims(viewX, viewY) || hitsCreature(viewX, viewY) || buttonAt(viewX, viewY) != null
-
-    /** The notification list is open: every touch is its own, flicks included. */
-    val listOpen: Boolean get() = hudPresenter.list.isOpen
-
-    private fun listClaims(viewX: Float, viewY: Float): Boolean {
-        val g = geometry ?: return false
-        val st = stage ?: return false
-        return guarded("list claims") {
-            hudPresenter.list.claims(g.toWorldX(viewX), g.toWorldY(viewY), st.hudTrayRect, hitsCreature(viewX, viewY))
-        } == true
-    }
+    /** True when a touch starting at ([viewX], [viewY]) is this view's own: on the creature. */
+    fun claimsTouch(viewX: Float, viewY: Float): Boolean = hitsCreature(viewX, viewY)
 
     /**
      * True when this view is on the rear screen. The motion sensors report relative to the
@@ -369,7 +340,7 @@ class PetView @JvmOverloads constructor(
     }
 
     private fun updateRunning(forceStop: Boolean = false) {
-        val should = !forceStop && isAttachedToWindow && windowVisibility == VISIBLE && isShown &&
+        val should = !forceStop && !covered && isAttachedToWindow && windowVisibility == VISIBLE && isShown &&
             displayShowsContent(display?.state)
         if (should != running) {
             running = should
@@ -381,9 +352,6 @@ class PetView @JvmOverloads constructor(
             } else {
                 choreographer.removeFrameCallback(frameCallback)
                 shake.reset()
-                // Nobody sees an open list on a dark display; it is not there when it lights up.
-                guarded("list close") { hudPresenter.list.closeNow() }
-                listPointer = INVALID_POINTER
                 // A finger that was down is gone as far as we are concerned.
                 if (activePointer != INVALID_POINTER) {
                     activePointer = INVALID_POINTER
@@ -431,15 +399,11 @@ class PetView @JvmOverloads constructor(
         step(0f) // draw at once: the old bitmap no longer fits
     }
 
-    /** Tells the stage (and the presenter) where the HUD may go on this screen. */
+    /** Tells the stage where the clock may go on this screen. */
     private fun applyHudMetrics() {
         val st = stage ?: return
         val g = geometry ?: return
-        val minTouch = (MIN_TOUCH_DP * resources.displayMetrics.density).roundToInt()
-        guarded("hud metrics") {
-            st.setHudMetrics(HudMetrics.fromScreen(g.scale, keepOutLeftPx, keepOutRightPx, reservedBottomPx, cornerPx, minTouch))
-            hudPresenter.setLayout(st.hudLayout)
-        }
+        guarded("hud metrics") { st.setHudMetrics(HudMetrics.fromScreen(g.scale, keepOutLeftPx, cornerPx)) }
         skipper.force()
     }
 
@@ -539,11 +503,18 @@ class PetView @JvmOverloads constructor(
         }
     }
 
-    /** Make the next frame a drawn one; draw it now if the loop is not running. */
+    /**
+     * Make the next frame a drawn one; draw it now if the loop is not running, unless covered:
+     * then nobody sees it, and the first frame after uncovering is drawn anyway.
+     */
     private fun redraw() {
-        if (running) hurry() else {
-            skipper.force()
-            step(0f)
+        when {
+            running -> hurry()
+            covered -> skipper.force()
+            else -> {
+                skipper.force()
+                step(0f)
+            }
         }
     }
 
@@ -552,11 +523,8 @@ class PetView @JvmOverloads constructor(
         val st = stage ?: return
         val bmp = bitmap ?: return
         updateClock()
-        val now = SystemClock.uptimeMillis()
-        hud = guarded("hud") { hudPresenter.hud(now, hour, minute, date, System.currentTimeMillis()) } ?: Hud.NONE
-        // The list opening, a row sliding out: full rate until it is done.
-        if (guarded("list animating") { hudPresenter.list.animating(now) } == true) governor.kick()
-        val fingerDown = activePointer != INVALID_POINTER || buttonPointer != INVALID_POINTER || listPointer != INVALID_POINTER
+        hud = guarded("hud") { hudPresenter.hud(hour, minute, date) } ?: Hud.NONE
+        val fingerDown = activePointer != INVALID_POINTER
         val spr = sprites
         if (spr == null || creatureBroken) {
             // Degraded (sprite loading or undrawable): always draw, at the resting rate.
@@ -566,7 +534,6 @@ class PetView @JvmOverloads constructor(
             return
         }
         val frame = stepSim(dt, spr, st)
-        lastFootX = frame.footX
         setAsleep(frame.activity == Activity.SLEEPING)
         governor.onStep(dt, frame, fxSpawned, fingerDown)
         val renderDt = skipper.renderDt(dt)
@@ -635,7 +602,7 @@ class PetView @JvmOverloads constructor(
     /** The simulation's surroundings; a new object only when a value changed. */
     private fun currentEnv(): Env {
         val e = env
-        val music = hudPresenter.musicPlaying
+        val music = reactions.musicPlaying
         if (e.tiltX != tilt.tiltX || e.hour != hour || e.faceDown != tilt.faceDown || e.music != music) {
             env = Env(tiltX = tilt.tiltX, hour = hour, faceDown = tilt.faceDown, music = music)
         }
@@ -660,8 +627,6 @@ class PetView @JvmOverloads constructor(
     // ============================================================================ touch
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (handleListTouch(event)) return true
-        if (handleButtonTouch(event)) return true
         val g = geometry
         // Every touch is drawn and run at full rate (MOVE included: a finger is down anyway).
         if (event.actionMasked == MotionEvent.ACTION_MOVE) {
@@ -715,121 +680,6 @@ class PetView @JvmOverloads constructor(
         return petBox().contains(g.toWorldX(viewX), g.toWorldY(viewY))
     }
 
-    /**
-     * The strip button a touch at view ([viewX], [viewY]) presses, or null. Above the system's
-     * bottom strip the creature wins where it stands; below, the buttons do.
-     */
-    private fun buttonAt(viewX: Float, viewY: Float): HudButton? {
-        val g = geometry ?: return null
-        val st = stage ?: return null
-        if (!hudPresenter.stripVisible(SystemClock.uptimeMillis())) return null
-        val wx = g.toWorldX(viewX)
-        val wy = g.toWorldY(viewY)
-        val b = st.hudLayout.buttonAt(wx, wy) ?: return null
-        if (viewY < height - reservedBottomPx && petBox().contains(wx, wy)) return null
-        return b
-    }
-
-    /**
-     * Touches for the notification list: all of them while it is open, and a tap on the tray
-     * while it is closed. True when [event] was one (nobody else gets it then).
-     */
-    private fun handleListTouch(event: MotionEvent): Boolean {
-        val g = geometry ?: return false
-        val st = stage ?: return false
-        val list = hudPresenter.list
-        val now = event.eventTime
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                val x = g.toWorldX(event.x)
-                val y = g.toWorldY(event.y)
-                val mine = guarded("list down") { list.down(x, y, now, st.hudTrayRect, hitsCreature(event.x, event.y)) } == true
-                if (!mine) return false
-                listPointer = event.getPointerId(0)
-                hurry()
-                return true
-            }
-            MotionEvent.ACTION_MOVE -> {
-                if (listPointer == INVALID_POINTER) return false
-                val i = event.findPointerIndex(listPointer)
-                if (i >= 0) guarded("list move") { list.move(g.toWorldX(event.getX(i)), g.toWorldY(event.getY(i)), now) }
-                governor.kick()
-                skipper.force()
-                return true
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
-                if (listPointer == INVALID_POINTER) return false
-                if (event.getPointerId(event.actionIndex) != listPointer) return true
-                listPointer = INVALID_POINTER
-                val i = event.actionIndex
-                val key = guarded("list up") { list.up(g.toWorldX(event.getX(i)), g.toWorldY(event.getY(i)), now) }
-                if (key != null) onDismissNotification?.invoke(key)
-                hurry()
-                return true
-            }
-            MotionEvent.ACTION_CANCEL -> {
-                if (listPointer == INVALID_POINTER) return false
-                listPointer = INVALID_POINTER
-                guarded("list cancel") { list.cancel(now) }
-                hurry()
-                return true
-            }
-            // A second finger while the list has the first: the list's too.
-            else -> return listPointer != INVALID_POINTER
-        }
-    }
-
-    /** Touches that start on a strip button stay the button's. True when [event] was one. */
-    private fun handleButtonTouch(event: MotionEvent): Boolean {
-        val now = SystemClock.uptimeMillis()
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                val b = buttonAt(event.x, event.y) ?: return false
-                buttonPointer = event.getPointerId(0)
-                hudPresenter.press(b, now)
-                hurry()
-                return true
-            }
-            MotionEvent.ACTION_MOVE -> {
-                if (buttonPointer == INVALID_POINTER) return false
-                val i = event.findPointerIndex(buttonPointer)
-                val g = geometry
-                val st = stage
-                if (i >= 0 && g != null && st != null) {
-                    val b = st.hudLayout.buttonAt(g.toWorldX(event.getX(i)), g.toWorldY(event.getY(i)))
-                    if (b == null) {
-                        hudPresenter.cancelPress()
-                        hurry()
-                    }
-                }
-                return true
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
-                if (buttonPointer == INVALID_POINTER) return false
-                if (event.getPointerId(event.actionIndex) != buttonPointer) return true
-                buttonPointer = INVALID_POINTER
-                val fired = hudPresenter.release(now)
-                hurry()
-                val id = when (fired) {
-                    HudButton.PREVIOUS -> MediaActions.PREVIOUS
-                    HudButton.PLAY_PAUSE -> MediaActions.PLAY_PAUSE
-                    HudButton.NEXT -> MediaActions.NEXT
-                    null -> null
-                }
-                if (id != null) onMediaAction?.invoke(id)
-                return true
-            }
-            MotionEvent.ACTION_CANCEL -> {
-                if (buttonPointer == INVALID_POINTER) return false
-                buttonPointer = INVALID_POINTER
-                hudPresenter.cancelPress()
-                hurry()
-                return true
-            }
-            else -> return buttonPointer != INVALID_POINTER
-        }
-    }
-
     private fun petBox(): Box = sim?.let { s -> guarded("hit box") { s.hitBox() } } ?: NO_BOX
 
     private inline fun gesture(what: String, block: (GestureReader) -> List<PetEvent>) {
@@ -861,9 +711,6 @@ class PetView @JvmOverloads constructor(
         const val TAG = "PetView"
         const val INVALID_POINTER = -1
         const val CLOCK_EVERY_MS = 1000L
-        const val MIN_TOUCH_DP = 48f
-        /** How far beside the creature a bubble counts as being, for it to turn toward, world px. */
-        const val ALERT_REACH = 40f
         val NO_BOX = Box(0f, 0f, 0f, 0f)
         val SHAKE: List<PetEvent> = listOf(PetEvent.Shake)
         val PLUG_IN: List<PetEvent> = listOf(PetEvent.PlugIn)

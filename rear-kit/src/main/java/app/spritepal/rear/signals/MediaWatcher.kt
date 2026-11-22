@@ -19,6 +19,7 @@ internal class MediaWatcher(
     private val context: Context,
     private val listener: ComponentName,
     private val handler: Handler,
+    private val artwork: ArtworkStore,
     private val onChange: () -> Unit,
 ) {
     private val manager = context.getSystemService(MediaSessionManager::class.java)
@@ -42,6 +43,7 @@ internal class MediaWatcher(
         watched.forEach { (c, cb) -> runCatching { c.unregisterCallback(cb) } }
         watched.clear()
         current = null
+        artwork.clear()
     }
 
     private fun watch(list: List<MediaController>) {
@@ -63,7 +65,10 @@ internal class MediaWatcher(
         val candidates = watched.keys.filter { title(it).isNotEmpty() }
         val chosen = candidates.firstOrNull { isPlaying(it.playbackState) } ?: candidates.firstOrNull()
         current = chosen
-        chosen ?: return null
+        if (chosen == null) {
+            artwork.clear()
+            return null
+        }
         val state = chosen.playbackState
         val actions = state?.actions ?: 0L
         val md = chosen.metadata
@@ -78,6 +83,13 @@ internal class MediaWatcher(
             canPlayPause = actions == 0L || actions and (PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE) != 0L,
             canNext = actions and PlaybackState.ACTION_SKIP_TO_NEXT != 0L,
             canPrevious = actions and PlaybackState.ACTION_SKIP_TO_PREVIOUS != 0L,
+            durationMs = md?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.takeIf { it > 0L } ?: 0L,
+            positionMs = state?.position?.takeIf { it >= 0L } ?: -1L,
+            // Only real playback moves the position on; buffering and paused stand still.
+            speed = if (state?.state == PlaybackState.STATE_PLAYING) state.playbackSpeed.coerceAtLeast(0f) else 0f,
+            positionUpdatedAt = state?.lastPositionUpdateTime ?: 0L,
+            canSeek = actions and PlaybackState.ACTION_SEEK_TO != 0L,
+            artwork = artwork.artworkFor(chosen.packageName, md),
         )
     }
 

@@ -21,3 +21,16 @@ internal object DismissNotificationAction : RearAction {
     override suspend fun run(scope: RearActionScope, argument: String?): String =
         if (argument == null) run(scope) else SignalHub.dismiss(argument)
 }
+
+/**
+ * Built-in: dismiss every clearable notification the rear display was last sent
+ * ([NotificationActions.DISMISS_ALL]), as "Clear" on the phone would. Takes no argument.
+ */
+internal object DismissAllNotificationsAction : RearAction {
+    override val id = NotificationActions.DISMISS_ALL
+    override val labelRes = R.string.rear_action_dismiss_all_notifications
+    override val needsShell: Boolean get() = false
+    override val offeredForGestures: Boolean get() = false
+
+    override suspend fun run(scope: RearActionScope): String = SignalHub.dismissAll()
+}

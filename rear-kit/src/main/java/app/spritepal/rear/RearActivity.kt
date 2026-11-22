@@ -6,20 +6,25 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
+import android.hardware.display.DisplayManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.Display
+import android.view.KeyEvent
 import android.view.MotionEvent
 import app.spritepal.rear.host.Dimmer
 import app.spritepal.rear.host.RearLaunchConfig
 import app.spritepal.rear.host.RearWindow
+import app.spritepal.rear.host.SheetLayer
 import app.spritepal.rear.host.ShellGestureLayout
 import app.spritepal.rear.service.PanelService
 import app.spritepal.rear.service.PanelState
 
 /**
  * The rear display host: shows the registered [RearPage] that [PanelConfig.pageId] names, full
- * screen, wrapped in the shell's gesture layer. Runs in its own ":rear" process (sharing a
+ * screen, wrapped in the shell's gesture layer, with the registered [RearSheet]s over it. Runs in its own ":rear" process (sharing a
  * process with the front UI made the panel go dark when the app was backgrounded, per Magic
  * Rear). The shell starts it by this class name, which therefore never changes.
  *
@@ -29,7 +34,10 @@ import app.spritepal.rear.service.PanelState
 class RearActivity : Activity() {
 
     private lateinit var shell: ShellGestureLayout
+    private lateinit var sheets: SheetLayer
     private lateinit var dimmer: Dimmer
+    private var started = false
+    private var covered = false
     private var page: RearPageInstance? = null
     private var pageId: String? = null
     private var geometry: RearGeometry? = null
@@ -40,6 +48,22 @@ class RearActivity : Activity() {
         override val context: Context get() = this@RearActivity
         override fun onUserActivity() = onActivity()
         override fun requestAction(actionId: String, argument: String?) = this@RearActivity.requestAction(actionId, argument)
+    }
+
+    /** Sheets close and nothing peeks while this display is off. */
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) {}
+        override fun onDisplayRemoved(displayId: Int) {}
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId == display?.displayId) updateShowing()
+        }
+    }
+
+    private val sheetListener = object : SheetLayer.Listener {
+        override fun onCovered(covered: Boolean) {
+            this@RearActivity.covered = covered
+            page?.let { p -> runCatching { p.onCovered(covered) }.onFailure { Log.w(TAG, "page could not take covered", it) } }
+        }
     }
 
     private val receiver = object : BroadcastReceiver() {
@@ -56,14 +80,22 @@ class RearActivity : Activity() {
         super.onCreate(savedInstanceState)
         RearWindow.setUp(this)
         RearWindow.applyDisplayPolicy(window, display)
-        dimmer = Dimmer(window) { page?.onDimmed(it) }
+        dimmer = Dimmer(window) { dim ->
+            page?.onDimmed(dim)
+            sheets.dimmed = dim
+        }
         shell = ShellGestureLayout(
             this,
             claims = { x, y -> page?.claimsTouch(x, y) == true },
             claimsExclusively = { x, y -> page?.claimsTouchExclusively(x, y) == true },
             onGesture = ::onShellGesture,
         )
+        sheets = SheetLayer(shell, host, sheetListener)
+        shell.sheets = sheets
         setContentView(shell)
+        sheets.install(RearKit.registry.sheets)
+        lastSignals?.let { sheets.onSignals(it) }
+        getSystemService(DisplayManager::class.java)?.registerDisplayListener(displayListener, Handler(Looper.getMainLooper()))
         registerReceiver(receiver, IntentFilter().apply {
             addAction(ACTION_CONFIG)
             addAction(ACTION_STOP)
@@ -91,9 +123,32 @@ class RearActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        started = true
+        updateShowing()
         RearWindow.hideSystemBars(window)
         RearWindow.applyDisplayPolicy(window, display)
         checkPlacement()
+    }
+
+    override fun onStop() {
+        started = false
+        updateShowing()
+        super.onStop()
+    }
+
+    /** Sheets and peeks only while started on a lit display. */
+    private fun updateShowing() {
+        val state = display?.state
+        sheets.showing = started && state != Display.STATE_OFF
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Back as a key (older dispatch, adb): closes an open sheet first.
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && sheets.active != null) {
+            if (event.action == KeyEvent.ACTION_UP) sheets.onBack()
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -113,6 +168,8 @@ class RearActivity : Activity() {
     override fun onDestroy() {
         dimmer.release()
         runCatching { unregisterReceiver(receiver) }
+        runCatching { getSystemService(DisplayManager::class.java)?.unregisterDisplayListener(displayListener) }
+        sheets.destroy()
         page?.onDestroy()
         page = null
         super.onDestroy()
@@ -133,6 +190,7 @@ class RearActivity : Activity() {
     private fun applySignals(s: RearSignals) {
         lastSignals = s
         page?.let { p -> runCatching { p.onSignals(s) }.onFailure { Log.w(TAG, "page could not take signals", it) } }
+        sheets.onSignals(s)
     }
 
     /** Creates the page [c] names if it is not the one showing, then hands it its settings. */
@@ -153,6 +211,7 @@ class RearActivity : Activity() {
             shell.show(created.view)
             created.onGeometry(geometry)
             if (dimmer.dimmed) created.onDimmed(true)
+            if (covered) runCatching { created.onCovered(true) }
             lastSignals?.let { runCatching { created.onSignals(it) } }
         }
         page?.onConfig(c.pageConfig(wanted.id))
@@ -165,6 +224,7 @@ class RearActivity : Activity() {
         Log.i(TAG, "display ${d.displayId} geometry $geometry")
         shell.setGeometry(geometry)
         page?.onGeometry(geometry)
+        sheets.onGeometry(geometry)
     }
 
     private fun onActivity() = dimmer.onActivity(config.panel.dimAfterMinutes)

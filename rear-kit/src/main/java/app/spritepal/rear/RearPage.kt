@@ -48,17 +48,25 @@ interface RearPageInstance {
     fun onDimmed(dimmed: Boolean) {}
 
     /**
+     * A [RearSheet] started to cover the page (true) or is closed again (false). While covered
+     * the page gets no touches and is shown frosted behind the sheet; it may pause its own
+     * animation (what it last drew stays on screen) to save the battery.
+     */
+    fun onCovered(covered: Boolean) {}
+
+    /**
      * True when a touch starting at ([x], [y]) in [view]'s coordinates belongs to the page, so
      * the shell must not treat it as one of its gestures (see [ShellGesture]); only a decisive
      * flick (twice as far, a quarter of a second, straighter) still is, so a page covered by
-     * something it claims (a big creature) does not lose the swipes.
+     * something it claims (a big creature) does not lose the swipes. A pull from the top edge
+     * still opens a sheet there; from the lower part only when quick and decisive.
      */
     fun claimsTouch(x: Float, y: Float): Boolean = false
 
     /**
-     * True when a touch starting at ([x], [y]) is wholly the page's: not even a decisive flick
-     * is a shell gesture there. For a modal panel of the page's own whose rows are flicked away;
-     * use it only while such a panel is up.
+     * True when a touch starting at ([x], [y]) is wholly the page's: neither a shell gesture nor
+     * a sheet pull, however decisive. For a modal panel of the page's own whose rows are flicked
+     * away; use it only while such a panel is up.
      */
     fun claimsTouchExclusively(x: Float, y: Float): Boolean = false
 

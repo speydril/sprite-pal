@@ -43,11 +43,9 @@ fun interface SpriteDrawer {
  *
  * Layers, back to front: cached scenery for the style's [Biome] (sky bands, sun/moon, scenery
  * layers, ground), twinkling stars, the biome's ambient motion, the creature's shadow, the
- * creature, particles, the [Hud] (clock, notification tray, now-playing strip, bubble: in front,
- * so a big creature never hides the time; the notification list over all of it, with the rest
- * dimmed a step); then a stepped night-light dim while asleep, which dims the HUD with
- * everything else. Nothing is allocated
- * per frame while the HUD stays the same.
+ * creature, particles, the [Hud] (the clock, in front, so a big creature never hides the time);
+ * then a stepped night-light dim while asleep, which dims the clock with everything else.
+ * Nothing is allocated per frame while the HUD stays the same.
  *
  * Everything that moves on its own (stars, ambient motion) is a pure function of a slow tick
  * ([Ambience.TICK_HZ] per second), so frames between ticks are identical and [wouldChange]
@@ -92,14 +90,9 @@ class Stage internal constructor(
 
     // HUD: layout for the current screen, and the painter with its cached composites.
     private var hudMetrics = HudMetrics()
-    /**
-     * Where the notification tray was last drawn, world pixels (burn-in drift included); null
-     * when it was not. The host makes it a touch target with [HudLayout.touchTarget].
-     */
-    val hudTrayRect: HudRect? get() = hud.trayRect
 
-    /** Where HUD parts go on this stage; the host uses it for touch targets and to size what it renders. */
-    var hudLayout = HudLayout(width, height, floorY, hudMetrics)
+    /** Where the clock goes on this stage. */
+    var hudLayout = HudLayout(width, height, hudMetrics)
         private set
     private val hud = HudPainter(width, height)
     // This frame's burn-in drift, applied to the HUD as to the scenery.
@@ -140,11 +133,11 @@ class Stage internal constructor(
         shown = false
     }
 
-    /** The screen the HUD lays itself out for (lens column, system strips, scale). */
+    /** The screen the HUD lays itself out for (lens column, corners, scale). */
     fun setHudMetrics(metrics: HudMetrics) {
         if (metrics == hudMetrics) return
         hudMetrics = metrics
-        hudLayout = HudLayout(width, height, floorY, metrics)
+        hudLayout = HudLayout(width, height, metrics)
         shown = false
     }
 
@@ -221,8 +214,7 @@ class Stage internal constructor(
         val fy = frame.footY.roundToInt()
         drawShadow(fx, fy, frame.pose, sprite.info)
         drawer.draw(sprite.argb, sprite.info, frame.pose, pixels, width, height, fx, fy)
-        // Bubbles sit by the head of the creature standing, so a hop does not shake them.
-        finish(dt, frame.activity == Activity.SLEEPING, hud, hour, fx, floorY - front.info.boxHeight, front.info.boxWidth)
+        finish(dt, frame.activity == Activity.SLEEPING, hud, hour)
         shownHud = hud
         shown = true
         shownCreature = true
@@ -239,7 +231,7 @@ class Stage internal constructor(
     fun renderScenery(dtSec: Float, hour: Int, minute: Int, hud: Hud = Hud.NONE) {
         val dt = sanitize(dtSec)
         drawScenery(dt, hour, minute)
-        finish(dt, asleep = false, hud, hour, width / 2, floorY - height / 3, 0)
+        finish(dt, asleep = false, hud, hour)
         shownHud = hud
         shown = true
         shownCreature = false
@@ -286,13 +278,11 @@ class Stage internal constructor(
         }
     }
 
-    private fun finish(dt: Float, asleep: Boolean, hud: Hud, hour: Int, footX: Int, headTop: Int, boxW: Int) {
+    private fun finish(dt: Float, asleep: Boolean, hud: Hud, hour: Int) {
         // Particles never take long steps (they are alive only while frames are not skipped).
         particles.update(min(dt, MAX_PARTICLE_DT_SEC))
         particles.draw(pixels, width, height)
         this.hud.drawClock(pixels, hud.clock, hudLayout, hour, driftDx, driftDy)
-        this.hud.drawOverlays(pixels, hud, hudLayout, footX, headTop, boxW, driftDx, driftDy)
-        hud.list?.let { this.hud.drawList(pixels, it, hudLayout) }
         stepDim(dt, asleep)
         if (dimLevel > 0) applyDim()
     }

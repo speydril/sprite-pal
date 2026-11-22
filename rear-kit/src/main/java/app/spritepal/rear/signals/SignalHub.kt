@@ -149,6 +149,16 @@ internal object SignalHub {
         return done.await()
     }
 
+    /**
+     * Dismiss every clearable notification of the last snapshot sent
+     * ([NotificationFilter.dismissibleKeys]). Any thread; returns a line for the log.
+     */
+    suspend fun dismissAll(): String {
+        val done = CompletableDeferred<String>()
+        handler.post { done.complete(dismissAllNow()) }
+        return done.await()
+    }
+
     /** The session the media actions control; null when there is none. Any thread. */
     fun mediaController(): MediaController? = mediaController
 
@@ -177,7 +187,7 @@ internal object SignalHub {
         }
 
         if (wantMedia && media == null) {
-            val watcher = MediaWatcher(ctx, ComponentName(ctx, SignalListenerService::class.java), handler) {
+            val watcher = MediaWatcher(ctx, ComponentName(ctx, SignalListenerService::class.java), handler, ArtworkStore(ctx.cacheDir)) {
                 handler.removeCallbacks(refreshMedia)
                 handler.postDelayed(refreshMedia, MEDIA_SETTLE_MS)
             }
@@ -264,6 +274,19 @@ internal object SignalHub {
             "dismissed"
         } catch (e: Exception) {
             // Not bound (any more): the disconnect callback follows.
+            "failed: ${e.javaClass.simpleName}"
+        }
+    }
+
+    private fun dismissAllNow(): String {
+        val l = listener ?: return "no notification access"
+        if (!active) return "skipped, inactive"
+        val keys = NotificationFilter.dismissibleKeys(sentNotifications)
+        if (keys.isEmpty()) return "nothing to dismiss"
+        return try {
+            l.cancelNotifications(keys.toTypedArray())
+            "dismissed ${keys.size}"
+        } catch (e: Exception) {
             "failed: ${e.javaClass.simpleName}"
         }
     }

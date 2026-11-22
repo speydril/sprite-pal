@@ -2,7 +2,10 @@ package app.spritepal.rear
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.Base64
+import java.util.zip.Deflater
+import java.util.zip.Inflater
 
 /**
  * Live facts about the phone that a page may show: the clock format, the notifications worth a
@@ -23,12 +26,18 @@ data class RearSignals(
     val notifications: List<RearNotification> = emptyList(),
     /** The media session that is playing or last played; null when there is none (or music is off). */
     val media: RearMedia? = null,
+    /**
+     * The user wants notifications on the rear display (Settings); false: [notifications] is empty
+     * because they are switched off, not because there are none, and nothing should offer them.
+     */
+    val notificationsEnabled: Boolean = true,
 ) {
     fun toJson(): String {
         val o = JSONObject()
         clock?.let { o.put(K_CLOCK, JSONObject().put(K_24H, it.use24Hour)) }
         if (notifications.isNotEmpty()) o.put(K_NOTIFICATIONS, JSONArray().apply { notifications.forEach { put(it.toJsonObject()) } })
         media?.let { o.put(K_MEDIA, it.toJsonObject()) }
+        if (!notificationsEnabled) o.put(K_NOTIFICATIONS_OFF, true)
         return o.toString()
     }
 
@@ -42,6 +51,7 @@ data class RearSignals(
         private const val K_24H = "h24"
         private const val K_NOTIFICATIONS = "notifications"
         private const val K_MEDIA = "media"
+        private const val K_NOTIFICATIONS_OFF = "notificationsOff"
 
         /** Never throws: anything unreadable is left out. */
         fun fromJson(json: String?): RearSignals {
@@ -54,7 +64,7 @@ data class RearSignals(
                     .mapNotNull { i -> list.optJSONObject(i)?.let(RearNotification::fromJsonObject) }
                     .take(MAX_NOTIFICATIONS)
                 val media = o.optJSONObject(K_MEDIA)?.let(RearMedia::fromJsonObject)
-                RearSignals(clock, notifications, media)
+                RearSignals(clock, notifications, media, notificationsEnabled = !o.optBoolean(K_NOTIFICATIONS_OFF, false))
             } catch (_: Exception) {
                 NONE
             }
@@ -125,8 +135,8 @@ data class RearNotification(
 }
 
 /**
- * A square alpha mask, [size] x [size], row-major, one byte (0..255) per pixel. Small on purpose:
- * it crosses the process boundary in every snapshot. Compared by content.
+ * A square alpha mask, [size] x [size], row-major, one byte (0..255) per pixel. It crosses the
+ * process boundary in every snapshot, deflated (silhouettes compress well). Compared by content.
  */
 class RearIcon(val size: Int, private val alpha: ByteArray) {
     init {
@@ -136,27 +146,51 @@ class RearIcon(val size: Int, private val alpha: ByteArray) {
     /** Alpha of pixel ([x], [y]), 0..255. */
     fun alphaAt(x: Int, y: Int): Int = alpha[y * size + x].toInt() and 0xFF
 
-    internal fun encode(): String = "$size:" + Base64.getEncoder().encodeToString(alpha)
+    /** A copy of the mask, row-major, for building a picture from it. */
+    fun alphaBytes(): ByteArray = alpha.copyOf()
+
+    internal fun encode(): String {
+        val deflater = Deflater(Deflater.BEST_COMPRESSION)
+        deflater.setInput(alpha)
+        deflater.finish()
+        val buf = ByteArray(alpha.size + 64)
+        val n = deflater.deflate(buf)
+        deflater.end()
+        return "$size:z:" + Base64.getEncoder().encodeToString(buf.copyOf(n))
+    }
 
     override fun equals(other: Any?) = other is RearIcon && other.size == size && other.alpha.contentEquals(alpha)
     override fun hashCode() = size * 31 + alpha.contentHashCode()
     override fun toString() = "RearIcon(${size}x$size)"
 
     companion object {
-        /** The size the main process renders icons at. */
-        const val SIZE = 24
+        /** The size the main process renders icons at: sharp at the size a card shows them. */
+        const val SIZE = 48
         const val MAX_SIZE = 64
 
         /** From alpha values 0..255, row-major. */
         fun of(size: Int, alpha: IntArray): RearIcon =
             RearIcon(size, ByteArray(alpha.size) { alpha[it].coerceIn(0, 255).toByte() })
 
+        /** Reads "size:z:deflated-base64" and, from older snapshots, "size:raw-base64". */
         internal fun decode(s: String?): RearIcon? {
             if (s.isNullOrBlank()) return null
             return try {
                 val colon = s.indexOf(':')
                 val size = s.substring(0, colon).toInt()
-                RearIcon(size, Base64.getDecoder().decode(s.substring(colon + 1)))
+                val rest = s.substring(colon + 1)
+                if (rest.startsWith("z:")) {
+                    val packed = Base64.getDecoder().decode(rest.substring(2))
+                    val out = ByteArray(size * size)
+                    val inflater = Inflater()
+                    inflater.setInput(packed)
+                    val n = inflater.inflate(out)
+                    val clean = inflater.finished()
+                    inflater.end()
+                    if (n != out.size || !clean) null else RearIcon(size, out)
+                } else {
+                    RearIcon(size, Base64.getDecoder().decode(rest))
+                }
             } catch (_: Exception) {
                 null
             }
@@ -164,7 +198,14 @@ class RearIcon(val size: Int, private val alpha: ByteArray) {
     }
 }
 
-/** What a media session is playing and which controls it takes. */
+/**
+ * What a media session is playing, which controls it takes and where playback is.
+ *
+ * Position is reported the way the player reports it: [positionMs] as of [positionUpdatedAt]
+ * (SystemClock.elapsedRealtime, the same clock in every process), advancing at [speed] while
+ * playing. A page shows the current position with [positionAt] and needs no update per second
+ * from the main process: snapshots only change when the player says something new.
+ */
 data class RearMedia(
     val packageName: String,
     val appLabel: String,
@@ -175,7 +216,33 @@ data class RearMedia(
     val canPlayPause: Boolean,
     val canNext: Boolean,
     val canPrevious: Boolean,
+    /** Track length in ms; 0 when the player does not say (a live stream). */
+    val durationMs: Long = 0L,
+    /** Position in ms as of [positionUpdatedAt]; -1 when the player does not say. */
+    val positionMs: Long = -1L,
+    /** How fast the position advances (1 = normal); 0 while paused or buffering. */
+    val speed: Float = 0f,
+    /** SystemClock.elapsedRealtime when [positionMs] was true. */
+    val positionUpdatedAt: Long = 0L,
+    /** The player takes [MediaActions.SEEK]. */
+    val canSeek: Boolean = false,
+    /** The cover art, as a small image file the main process wrote; null when there is none. */
+    val artwork: RearArtwork? = null,
 ) {
+    /** Whether a position is known at all. */
+    val hasPosition: Boolean get() = positionMs >= 0L
+
+    /**
+     * Where playback is at [nowElapsedMs] (SystemClock.elapsedRealtime): the reported position
+     * moved on at [speed] since it was reported, kept within the track. -1 when unknown.
+     */
+    fun positionAt(nowElapsedMs: Long): Long {
+        if (positionMs < 0L) return -1L
+        val moved = if (speed > 0f && nowElapsedMs > positionUpdatedAt) ((nowElapsedMs - positionUpdatedAt) * speed.toDouble()).toLong() else 0L
+        val at = positionMs + moved
+        return if (durationMs > 0L) at.coerceIn(0L, durationMs) else at.coerceAtLeast(0L)
+    }
+
     internal fun toJsonObject(): JSONObject = JSONObject()
         .put("pkg", packageName)
         .put("app", appLabel)
@@ -185,6 +252,12 @@ data class RearMedia(
         .put("pp", canPlayPause)
         .put("next", canNext)
         .put("prev", canPrevious)
+        .put("dur", durationMs)
+        .put("pos", positionMs)
+        .put("spd", speed.toDouble())
+        .put("upd", positionUpdatedAt)
+        .put("seek", canSeek)
+        .apply { artwork?.let { put("art", JSONObject().put("path", it.path).put("ver", it.version)) } }
 
     internal companion object {
         fun fromJsonObject(o: JSONObject) = RearMedia(
@@ -196,7 +269,40 @@ data class RearMedia(
             canPlayPause = o.optBoolean("pp", true),
             canNext = o.optBoolean("next", false),
             canPrevious = o.optBoolean("prev", false),
+            durationMs = o.optLong("dur", 0L).coerceAtLeast(0L),
+            positionMs = o.optLong("pos", -1L).coerceAtLeast(-1L),
+            speed = o.optDouble("spd", 0.0).toFloat().takeIf { it.isFinite() && it >= 0f } ?: 0f,
+            positionUpdatedAt = o.optLong("upd", 0L),
+            canSeek = o.optBoolean("seek", false),
+            artwork = o.optJSONObject("art")?.let { a ->
+                val path = a.optString("path")
+                val ver = a.optString("ver")
+                if (path.isBlank() || ver.isBlank()) null else RearArtwork(path, ver)
+            },
         )
+    }
+}
+
+/**
+ * Cover art handed across the process boundary as a file: a snapshot is JSON and cannot carry a
+ * picture, so the main process writes a small downscaled image into this app's cache and sends
+ * its [path]; [version] changes whenever the picture does. The `:rear` process is the same app
+ * and reads it with [open].
+ */
+data class RearArtwork(val path: String, val version: String) {
+    /**
+     * The file, if it is one the kit wrote (inside this app's artwork folder) and still there;
+     * null otherwise. Anything else named in a snapshot is ignored, whatever sent it.
+     */
+    fun open(cacheDir: File): File? {
+        val dir = artworkDir(cacheDir).canonicalFile
+        val f = runCatching { File(path).canonicalFile }.getOrNull() ?: return null
+        return f.takeIf { it.parentFile == dir && it.isFile }
+    }
+
+    companion object {
+        /** Where the main process keeps the current cover; nothing else is ever kept there. */
+        fun artworkDir(cacheDir: File): File = File(cacheDir, "rear-artwork")
     }
 }
 
@@ -211,6 +317,13 @@ object NotificationActions {
      * [RearNotification.clearable], is acted on.
      */
     const val DISMISS = "notifications.dismiss"
+
+    /**
+     * Dismiss every clearable notification of the last snapshot sent (what the rear display
+     * lists), as "Clear" on the phone would. Takes no argument. Notifications that arrived after
+     * that snapshot, and those that cannot be cleared, stay.
+     */
+    const val DISMISS_ALL = "notifications.dismissall"
 }
 
 /** The ids of the kit's media control actions, for [RearHost.requestAction]. */
@@ -218,4 +331,10 @@ object MediaActions {
     const val PLAY_PAUSE = "media.playpause"
     const val NEXT = "media.next"
     const val PREVIOUS = "media.previous"
+
+    /**
+     * Jump to a position. The argument is the position in whole milliseconds, as decimal digits
+     * ("83000"); anything else is refused. Only for a session that [RearMedia.canSeek].
+     */
+    const val SEEK = "media.seek"
 }

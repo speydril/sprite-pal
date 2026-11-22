@@ -98,7 +98,7 @@ class ActionDispatchTest {
     @Test fun `the built-in actions are real registered actions`() {
         assertEquals("wake", WakeRearAction.id)
         assertEquals("camera", CameraRearAction.id)
-        assertEquals(listOf("wake", "camera", "media.playpause", "media.next", "media.previous", "notifications.dismiss"), app.spritepal.rear.RearKit.registry.actions.map { it.id })
+        assertEquals(listOf("wake", "camera", "media.playpause", "media.next", "media.previous", "media.seek", "notifications.dismiss", "notifications.dismissall"), app.spritepal.rear.RearKit.registry.actions.map { it.id })
     }
 }
 

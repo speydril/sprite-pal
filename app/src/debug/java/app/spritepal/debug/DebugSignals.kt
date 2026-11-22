@@ -4,11 +4,17 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
 import android.graphics.drawable.Icon
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
+import android.os.SystemClock
 import android.util.Log
 
 /**
@@ -69,27 +75,48 @@ internal object DebugSignals {
 
     // ------------------------------------------------------------------ media
 
+    /** A stand-in track: [hue] colours its generated cover. */
+    private class Track(val title: String, val artist: String, val durationMs: Long, val hue: Float)
+
     private var session: MediaSession? = null
     private var playing = false
     private var track = 0
-    private var tracks = listOf("Bohemian Rhapsody" to "Queen", "Smells Like Teen Spirit" to "Nirvana", "Ода к радости" to "Бетховен")
+    private var withArt = true
+    private var seekable = true
+    /** Where playback was at [positionAt] (elapsedRealtime). */
+    private var position = 0L
+    private var positionAt = 0L
+    private var tracks = listOf(
+        Track("Bohemian Rhapsody", "Queen", 354_000, 18f),
+        Track("Smells Like Teen Spirit", "Nirvana", 301_000, 200f),
+        Track("Ода к радости", "Бетховен", 245_000, 280f),
+    )
 
-    fun mediaStart(context: Context, title: String?, artist: String?): String {
-        if (title != null) tracks = listOf(title to (artist ?: "")) + tracks.drop(1)
+    /**
+     * A playing session. [title]/[artist] replace the first track; [art] false: no cover;
+     * [seek] false: the session takes no seeking (the player shows a plain progress bar).
+     */
+    fun mediaStart(context: Context, title: String?, artist: String?, art: Boolean = true, seek: Boolean = true): String {
+        if (title != null) tracks = listOf(Track(title, artist ?: "", 215_000, 140f)) + tracks.drop(1)
+        withArt = art
+        seekable = seek
         val s = session ?: MediaSession(context.applicationContext, "SpritePalDebug").also { ms ->
             ms.setCallback(object : MediaSession.Callback() {
                 override fun onPlay() { log("session: play"); setPlaying(true) }
                 override fun onPause() { log("session: pause"); setPlaying(false) }
                 override fun onSkipToNext() { log("session: next"); skip(1) }
                 override fun onSkipToPrevious() { log("session: previous"); skip(-1) }
+                override fun onSeekTo(pos: Long) { log("session: seek $pos"); seekTo(pos) }
             })
             session = ms
         }
         s.isActive = true
         track = 0
+        position = 0L
+        positionAt = SystemClock.elapsedRealtime()
         publishMetadata()
         setPlaying(true)
-        return "media session playing ${tracks[track]}"
+        return "media session playing ${tracks[track].title}"
     }
 
     fun mediaToggle(): String {
@@ -105,33 +132,67 @@ internal object DebugSignals {
         return "media session released"
     }
 
+    private fun now(): Long = if (playing) position + (SystemClock.elapsedRealtime() - positionAt) else position
+
     private fun skip(d: Int) {
         track = Math.floorMod(track + d, tracks.size)
+        position = 0L
+        positionAt = SystemClock.elapsedRealtime()
         publishMetadata()
         setPlaying(true)
     }
 
+    private fun seekTo(pos: Long) {
+        position = pos.coerceIn(0L, tracks[track].durationMs)
+        positionAt = SystemClock.elapsedRealtime()
+        publishState()
+    }
+
     private fun publishMetadata() {
-        val (t, a) = tracks[track]
-        session?.setMetadata(
-            MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_TITLE, t)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, a)
+        val t = tracks[track]
+        val b = MediaMetadata.Builder()
+            .putString(MediaMetadata.METADATA_KEY_TITLE, t.title)
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, t.artist)
+            .putLong(MediaMetadata.METADATA_KEY_DURATION, t.durationMs)
+        if (withArt) b.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, cover(t))
+        session?.setMetadata(b.build())
+    }
+
+    private fun setPlaying(on: Boolean) {
+        position = now()
+        positionAt = SystemClock.elapsedRealtime()
+        playing = on
+        publishState()
+    }
+
+    private fun publishState() {
+        var actions = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
+            PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS
+        if (seekable) actions = actions or PlaybackState.ACTION_SEEK_TO
+        session?.setPlaybackState(
+            PlaybackState.Builder()
+                .setState(if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, position, if (playing) 1f else 0f, positionAt)
+                .setActions(actions)
                 .build(),
         )
     }
 
-    private fun setPlaying(on: Boolean) {
-        playing = on
-        session?.setPlaybackState(
-            PlaybackState.Builder()
-                .setState(if (on) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, 0L, 1f)
-                .setActions(
-                    PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
-                        PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS,
-                )
-                .build(),
-        )
+    /** A made-up cover: a two-tone gradient with a record on it, coloured per track. */
+    private fun cover(t: Track): Bitmap {
+        val size = 512
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val a = Color.HSVToColor(floatArrayOf(t.hue, 0.75f, 0.95f))
+        val b = Color.HSVToColor(floatArrayOf((t.hue + 50f) % 360f, 0.85f, 0.35f))
+        c.drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, size.toFloat(), size.toFloat(), a, b, Shader.TileMode.CLAMP) })
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.color = Color.argb(200, 12, 12, 16)
+        c.drawCircle(size * 0.62f, size * 0.58f, size * 0.34f, p)
+        p.color = a
+        c.drawCircle(size * 0.62f, size * 0.58f, size * 0.11f, p)
+        p.color = Color.argb(230, 255, 255, 255)
+        c.drawCircle(size * 0.62f, size * 0.58f, size * 0.025f, p)
+        return bmp
     }
 
     private fun log(s: String) = Log.i(TAG, s)

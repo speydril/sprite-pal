@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The rear display's notification shade and player. Sentence case. -->
+<resources>
+    <string name="glance_notifications">Notifications</string>
+    <string name="glance_clear">Clear</string>
+    <string name="glance_nothing_new">Nothing new</string>
+    <string name="glance_new_count">%1$d new</string>
+    <string name="glance_play">Play</string>
+    <string name="glance_pause">Pause</string>
+    <string name="glance_next">Next</string>
+    <string name="glance_previous">Previous</string>
+    <string name="glance_cannot_clear">Can\'t be cleared</string>
+</resources>

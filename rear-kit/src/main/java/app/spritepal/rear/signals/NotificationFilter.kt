@@ -64,6 +64,10 @@ internal object NotificationFilter {
     fun mayDismiss(key: String, shown: List<RearNotification>): Boolean =
         shown.any { it.key == key && it.clearable }
 
+    /** What "dismiss all" cancels: the clearable ones of [shown] (the last snapshot sent), nothing else. */
+    fun dismissibleKeys(shown: List<RearNotification>): List<String> =
+        shown.filter { it.clearable }.map { it.key }
+
     /** Titles can be long (a whole subject line); nothing shows more than this. */
     const val MAX_TITLE = 60
 
@@ -118,5 +122,6 @@ internal object SignalComposer {
         clock = if (info.clock) RearClock(use24Hour) else null,
         notifications = if (info.notifications) NotificationFilter.ordered(notifications) else emptyList(),
         media = if (info.music) media else null,
+        notificationsEnabled = info.notifications,
     )
 }

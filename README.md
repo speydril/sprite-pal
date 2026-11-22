@@ -21,18 +21,24 @@ been checked on real hardware.
 | Plug in the charger | Three excited hops with sparks |
 | Swipe right on the back screen (a quick flick, anywhere) | Looks that way with a hop, and the phone's camera opens on the back screen. Close the camera with Back (swipe in from the right edge of the back screen) or from the front screen, and the creature is back |
 | Leave it alone, lay the phone rear-down, or it's 23:00–07:00 | Curls up and sleeps; a tap wakes it |
-| A message arrives | A speech bubble by its head with the app's icon and the sender, for a few seconds; it looks up with a hop and a "!". Then the message rests as a small icon under the clock until you clear it. Asleep at night it only turns over |
-| Tap the icons under the clock | A list opens over the dimmed scene: each notification's app, sender and how long ago, newest first; drag to scroll. Swipe one sideways to dismiss it, on the phone too (ones the phone won't let you clear show a pin and stay). Tap outside the list or its header to close it; it also closes by itself after 20 s, or when the back screen dims |
-| Play music | The song shows in the sky and play/pause/skip buttons appear along the bottom; it sways and hums a note now and then |
+| A message arrives | It looks up with a hop and a "!", and a frosted card peeks in under the top edge for a few seconds: the app's icon, the app and the sender. Several at once become one card ("3 new"). Tap the card for the list, flick it up to put it away. Asleep at night the creature only turns over |
+| Pull down from the top edge | The notification list slides down over the frosted, dimmed scene, following your finger: each notification's app, sender and how long ago, newest first. Swipe one sideways to dismiss it, on the phone too (ones the phone won't let you clear show a pin and stay); **Clear** dismisses all that can go. Drag it back up, tap beside it or press Back to close it; it also closes by itself after 20 s |
+| Play music | It sways and hums a note now and then; a frosted now-playing pill (cover, title, play/pause) sits just above the bottom edge while it plays and for a while after a pause |
+| Pull up from the lower part, or tap the pill | The player slides up: cover art, title and artist, the progress with times (drag or tap the bar to jump, where the player allows it), previous / play-pause / next. Drag it down or tap beside it to close |
 
-The time and date sit in the sky (24- or 12-hour, as the phone is set), drawn in the scene's
-own pixel style. Notifications show **only which app and who** (the notification's title, which
-for a chat is the sender), never the message, in the bubble and the list alike: the back of the
-phone faces other people. Clock,
-notifications and music can each be switched off in Settings ("On the back screen").
-Notifications and music need notification access (an optional setup step); without it the
-creature and the clock work as before. The buttons react to taps just above the bottom edge of
-the back screen too, since the phone keeps the very bottom strip for itself.
+The back screen has two layers. The creature's world is pixel art, and the time and date sit in
+its sky (24- or 12-hour, as the phone is set). Over it, notifications and music live in a
+separate, crisp layer with real fonts, in frosted glass: what is behind is blurred and dimmed, so
+it reads in a bright snow scene at noon as in a dark cave at night, with corners matched to the
+screen's own. That layer costs nothing while it is hidden. Notifications show **only which app
+and who** (the notification's title, which for a chat is the sender), never the message, on the
+card and in the list alike: the back of the phone faces other people. Clock, notifications and
+music can each be switched off in Settings ("On the back screen"). Notifications and music need
+notification access (an optional setup step); without it the creature and the clock work as
+before. The phone keeps a strip along the bottom of the back screen for itself (touches that
+start there never reach the app), so every button sits above it, and a pull up starts just above
+it. On the creature itself only a quick, decisive pull up opens the player; a slower drag is
+still a rub or a pick-up.
 
 Swipes are set in Settings ("Swipes on the back screen"): each swipe can open the camera, wake
 the back screen or do nothing. Swipe right opens the camera until you choose otherwise; the camera
@@ -124,11 +130,30 @@ Not yet tried on the phone:
 6. **Hours later**, is the pet still there? If not, HyperOS froze the app: re-check step 3 of setup.
 7. **After a reboot**: start Shizuku, and the pet should return without pressing anything.
 8. **Notifications and music** (new): granting notification access on HyperOS; real chat apps'
-   titles (sender names, group chats); real players (play/pause/skip, the strip appearing);
-   whether taps in the bottom strip reach the buttons at all (the targets also reach above it).
-9. **The notification list** (new): opening it from the tray, scrolling, swiping a real chat
-   app's notification away (it should vanish from the phone's shade too), that the right edge of
-   the list is clear of the system's Back gesture, and that a tap in the lens column closes it.
+   titles (sender names, group chats); real players (their cover art, length and position).
+9. **The glance layer** (new; touch on the rear screen cannot be injected from a computer on the
+   phone, so only fingers can check this). In order:
+   1. Pull down from the very top edge, right of the lenses: the list should follow the finger
+      with no lag, the scene behind blurring and dimming as it comes. Let go a third of the way:
+      it goes back up; two thirds: it opens. Flick: it opens.
+   2. Scroll a long list; then keep dragging up: it should scroll to the end and then follow the
+      finger shut in the same movement.
+   3. Swipe a real chat notification sideways: it fades into the edge, the ones below rise into
+      its place while the finger is still down, and it is gone from the phone's own shade too.
+      A pinned one gives a little and springs back. **Clear**: all that can go, go.
+   4. Close by a tap in the lens column, by Back (swipe in from the right edge), and by leaving
+      it alone 20 s.
+   5. Have someone message you: the card peeks in (frosted, the creature visible and saying "!"
+      below it), goes after about 4 s; tap one to open the list; flick one up. Several at once
+      should become one "N new" card.
+   6. Play music in a real player: the pill appears above the bottom edge. Tap it; also pull up
+      from just above the bottom edge beside the creature (the strip the phone keeps is about
+      the bottom 97 px: start above it). Try play/pause, next, previous and dragging the bar,
+      and watch the progress move on.
+   7. With every sheet closed, flick right across the creature: the camera should still open.
+      With a sheet open, the same flick must do nothing.
+   8. Look at the frosted layer in daylight over a bright scene and at night over a dark one:
+      the text should read easily on both.
 
 If something fails, open **Diagnostics** in the app and press **Copy**: it lists the displays, the
 measured rear-screen geometry, where the pet's task is and the last shell results.
@@ -154,13 +179,14 @@ Turning around uses the `back/` image; facing the other way is a mirror.
 | Module | What it is |
 |---|---|
 | `pet/` | Pure Kotlin. Behaviour (`PetSimImpl`, `Acts`), gestures, pixel warp (`Warp`). All tunables in `PetTuning.kt`. |
-| `stage/` | Pure Kotlin. Draws the whole low-resolution scene into a pixel array: sky, ground, creature, particles. `./gradlew :stage:test` writes snapshot PNGs to `stage/build/snapshots/`. |
-| `rear-kit/` | Getting onto the rear display and staying there, knowing nothing about pets: Shizuku shell service, watchdog, lock relight, tile, boot receiver, the host activity, shell swipes. `RearController` is the one entry point; `RearPage` and `RearAction` are how features plug in. |
+| `stage/` | Pure Kotlin. Draws the whole low-resolution scene into a pixel array: sky, ground, creature, particles, the clock. `./gradlew :stage:test` writes snapshot PNGs to `stage/build/snapshots/`. |
+| `rear-kit/` | Getting onto the rear display and staying there, knowing nothing about pets: Shizuku shell service, watchdog, lock relight, tile, boot receiver, the host activity, signals, the gesture arbitration and the frosted glass. `RearController` is the one entry point; `RearPage`, `RearSheet` and `RearAction` are how features plug in. |
 | `feature-pet/` | The creature as a rear page: `PetPage`, `PetView` (frame loop, touch, sensors), the sprite catalog, and the task that packs sprites into the APK. |
-| `app/` | `SpritePalApplication` (registers pages and actions) and the front-screen app. |
+| `feature-glance/` | Notifications and music as rear sheets, in Compose: the pull-down list and its peek card, the now-playing pill and the pull-up player. |
+| `app/` | `SpritePalApplication` (registers pages, sheets and actions) and the front-screen app. |
 
-`docs/ARCHITECTURE.md` has the process model, the settings document, and how to add a rear page or
-a rear action.
+`docs/ARCHITECTURE.md` has the process model, the settings document, the gesture map, and how to
+add a rear page, a sheet or a rear action.
 
 ```bash
 ./gradlew test                      # everything that runs without a device
@@ -177,7 +203,8 @@ adb shell am broadcast -n app.spritepal/.debug.DebugRearReceiver -a app.spritepa
 adb shell am broadcast -n app.spritepal/.debug.DebugRearReceiver -a app.spritepal.debug.REAR \
     --es cmd notify --es who anna      # sample notifications: anna masha li party ben pinned all; cancel
 adb shell am broadcast -n app.spritepal/.debug.DebugRearReceiver -a app.spritepal.debug.REAR \
-    --es cmd media-start               # a fake player: media-toggle, media-stop
+    --es cmd media-start               # a fake player (cover, length, seeking; --ez art false,
+                                       # --ez seek false): media-toggle, media-stop
 adb shell setprop debug.spritepal.camera com.android.settings/.Settings   # emulator: stand-in camera
 ```
 

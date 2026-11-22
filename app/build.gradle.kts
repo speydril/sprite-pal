@@ -1,6 +1,6 @@
-// The composition root: registers the rear pages and actions (SpritePalApplication) and holds the
-// front-screen settings UI. Everything about the rear display is in :rear-kit, the creature in
-// :feature-pet.
+// The composition root: registers the rear pages, sheets and actions (SpritePalApplication) and
+// holds the front-screen settings UI. Everything about the rear display is in :rear-kit, the
+// creature in :feature-pet, notifications and music in :feature-glance.
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -53,6 +53,7 @@ dependencies {
     implementation(project(":rear-kit"))
     // Also brings :stage and :pet (its api), which the creature settings screen draws with.
     implementation(project(":feature-pet"))
+    implementation(project(":feature-glance"))
 
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.activity:activity-compose:1.10.1")

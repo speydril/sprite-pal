@@ -80,7 +80,7 @@ private class RearSizedPetFrame(context: Context) : FrameLayout(context) {
     val petView = PetView(context).apply {
         setRearFacing(false)
         setKeepOut(ref.lensRightPx, ref.backBandPx)
-        setReserved(ref.bottomStripPx, ref.cornerRadiusPx)
+        setCorner(ref.cornerRadiusPx)
         pivotX = 0f
         pivotY = 0f
     }

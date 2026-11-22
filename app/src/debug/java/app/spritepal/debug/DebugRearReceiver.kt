@@ -26,9 +26,10 @@ import kotlinx.coroutines.launch
  *   --es cmd notify --es who <anna|masha|li|party|ben|pinned|all>   # post a sample notification
  *                                                     # (pinned cannot be cleared; the log shows each key)
  *   --es cmd cancel [--es who <id>]                          # remove one, or all
- *   --es cmd media-start [--es title T --es artist A]        # a playing media session
+ *   --es cmd media-start [--es title T --es artist A]        # a playing media session, with a cover,
+ *                        [--ez art false] [--ez seek false]  # length and a moving position
  *   --es cmd media-toggle | media-stop
- * Transport commands the session receives are logged as "session: play/pause/next/previous".
+ * Transport commands the session receives are logged as "session: play/pause/next/previous/seek <ms>".
  *
  * The config is a rear document ({"dimAfterMinutes":5,"gestures":{...},"pages":{"pet":{...}}})
  * or, as in older notes, the flat creature settings ({"spriteId":"0006","worldScale":4}), which
@@ -80,7 +81,12 @@ class DebugRearReceiver : BroadcastReceiver() {
                 else -> log(DebugSignals.notify(ctx, who))
             }
             "cancel" -> log(DebugSignals.cancel(ctx, intent.getStringExtra("who")))
-            "media-start" -> log(DebugSignals.mediaStart(ctx, intent.getStringExtra("title"), intent.getStringExtra("artist")))
+            "media-start" -> log(
+                DebugSignals.mediaStart(
+                    ctx, intent.getStringExtra("title"), intent.getStringExtra("artist"),
+                    art = intent.getBooleanExtra("art", true), seek = intent.getBooleanExtra("seek", true),
+                ),
+            )
             "media-toggle" -> log(DebugSignals.mediaToggle())
             "media-stop" -> log(DebugSignals.mediaStop())
             null -> Unit
