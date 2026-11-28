@@ -198,7 +198,11 @@ object RearController {
                     runCatching { PanelService.check(ctx) }
                 } else {
                     // Stopped while Shizuku was away: Xiaomi's rear screen may still be aside.
-                    scope.launch { XiaomiRearScreen.settle(ctx, panelShowing = false, why = "Shizuku is back, the panel is off") }
+                    scope.launch {
+                        XiaomiRearScreen.settle(ctx, panelShowing = false, why = "Shizuku is back, the panel is off")
+                            ?: return@launch
+                        if (!PanelState.isOn(ctx)) ShizukuBridge.unbind() // the shell process was only needed for that
+                    }
                 }
             }
             ShizukuBridge.listen()
