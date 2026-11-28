@@ -168,7 +168,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         xiaomiError = null
         viewModelScope.launch {
             val app = getApplication<Application>()
-            val result = if (aside) RearController.removeXiaomiRearApp(app) else RearController.restoreXiaomiRearApp(app)
+            val result = RearController.setXiaomiAside(app, aside)
             xiaomiError = result.exceptionOrNull()?.let { failureText(it) }
             xiaomiBusy = false
             refreshStatus()

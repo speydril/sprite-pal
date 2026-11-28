@@ -125,7 +125,7 @@ private fun MainScreen(vm: MainViewModel, host: HostActions, scroll: SectionScro
             config = config,
             showClock = panel.info.clock,
             selected = selected,
-            running = running,
+            live = liveState(status, running),
             power = power,
             attention = attention(status, section),
             collapse = collapse,

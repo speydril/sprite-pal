@@ -36,6 +36,8 @@ internal class Watchdog(private val context: Context, private val report: (Panel
     @Volatile private var wakeRequestedAt = 0L
     /** Set when the service is going away: nothing may reach the shell after that. */
     @Volatile private var closed = false
+    /** Since when the panel could not be put up; 0 while it shows. Only touched inside [tick]. */
+    private var failingSince = 0L
 
     /** The rear display lent to other apps by an action; see [RearLend]. */
     val lend = RearLend<LendReturn>()
@@ -72,7 +74,7 @@ internal class Watchdog(private val context: Context, private val report: (Panel
     fun stillOn(): Boolean = !closed && PanelState.isOn(context)
 
     suspend fun tick(ignoreCooldown: Boolean = false) = mutex.withLock {
-        if (!PanelState.isOn(context)) return@withLock
+        if (closed || !PanelState.isOn(context)) return@withLock
         if (!ShizukuBridge.isGranted()) {
             // Normal after a reboot until the user restarts Shizuku: wait, and ask its app now and
             // then, because a restarted Shizuku does not announce itself to a running client.
@@ -117,6 +119,11 @@ internal class Watchdog(private val context: Context, private val report: (Panel
                 RearLog.record("watchdog: ${it.message}")
                 show(PanelStatus.TROUBLE)
             }
+        // Xiaomi's own rear screen steps aside while the panel shows, and gets the display back
+        // when the panel has not been showing for a while: never a rear display with nothing on it.
+        failingSince = if (lastStatus == PanelStatus.ON) 0L else if (failingSince == 0L) now else failingSince
+        val showing = WatchdogPolicy.panelCountsAsShowing(now, failingSince)
+        if (stillOn()) XiaomiRearScreen.settle(context, showing, if (showing) "the panel is showing" else "the panel cannot be shown")
         when (val c = change) {
             LendChange.GuestArrived -> RearLog.record("lend: ${guests.sorted().joinToString()} in front, panel left under it (lent)")
             is LendChange.Ended -> giveBack("the guest left the rear display", c.onReturn)

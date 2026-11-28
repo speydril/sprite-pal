@@ -197,6 +197,9 @@ internal object ShizukuBridge {
         }
     }
 
+    /** Start hearing about Shizuku coming and going ([onAvailable]); cheap to call again. */
+    fun listen() = addListeners()
+
     private fun addListeners() {
         synchronized(lock) {
             if (listenersAdded) return

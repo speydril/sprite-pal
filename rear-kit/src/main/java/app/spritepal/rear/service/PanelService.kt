@@ -67,6 +67,7 @@ internal class PanelService : Service() {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> lockRelight.onFrontScreenOff()
                 // Unlocking and waking can both move a show-when-locked task between displays.
+                Intent.ACTION_SHUTDOWN -> giveBackBeforeShutdown(goAsync())
                 Intent.ACTION_SCREEN_ON -> tickNow.trySend(Unit)
                 Intent.ACTION_USER_PRESENT -> {
                     // After an unlock is when Shizuku gets restarted by hand: look for it eagerly.
@@ -90,10 +91,28 @@ internal class PanelService : Service() {
             screenReceiver,
             IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SHUTDOWN)
                 addAction(Intent.ACTION_SCREEN_ON)
                 addAction(Intent.ACTION_USER_PRESENT)
             },
         )
+    }
+
+    /**
+     * The phone is shutting down or restarting. Shizuku does not survive that, and until it is
+     * started again nothing could give Xiaomi's rear screen back: so it is given back now, while
+     * the shell is still there. After the restart the phone has its normal rear screen until
+     * Shizuku is running and the panel is up again.
+     */
+    private fun giveBackBeforeShutdown(pending: BroadcastReceiver.PendingResult) {
+        loop?.cancel()
+        watchdog.close()
+        scope.launch {
+            withTimeoutOrNull(SHUTDOWN_BUDGET_MS) {
+                XiaomiRearScreen.settle(this@PanelService, panelShowing = false, why = "the phone is shutting down")
+            }
+            pending.finish()
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -170,6 +189,8 @@ internal class PanelService : Service() {
         private const val EXTRA_ACTION_ARGUMENT = "argument"
         private const val AFTER_ACTION_CHECKS = 4
         private const val AFTER_ACTION_CHECK_MS = 1_200L
+        /** What a shutdown leaves a receiver, with room to spare. */
+        private const val SHUTDOWN_BUDGET_MS = 4_000L
 
         /** In this (main) process. */
         @Volatile var running = false

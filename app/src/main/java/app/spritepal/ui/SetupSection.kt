@@ -120,17 +120,23 @@ private fun SetupSteps(status: SetupStatus, xiaomiBusy: Boolean, xiaomiError: St
 
 @Composable
 private fun XiaomiRow(status: SetupStatus, busy: Boolean, error: String?, actions: SetupActions) {
-    // Only listed when the app is on the phone, so "not active" means moved aside.
-    val aside = status.xiaomiRearApp != XiaomiRearAppState.ACTIVE
+    // The choice, not where Xiaomi's app is right now: it is only aside while the pet shows.
+    val allowed = status.xiaomiAsideWanted
+    val detail = when {
+        !allowed -> R.string.setup_xiaomi_detail
+        status.xiaomiRearApp == XiaomiRearAppState.MOVED_ASIDE -> R.string.setup_xiaomi_aside_now
+        else -> R.string.setup_xiaomi_done
+    }
     SetupRow(
-        done = aside,
+        done = allowed,
         title = stringResource(R.string.setup_xiaomi_title),
         body = stringResource(R.string.setup_xiaomi_body),
-        detail = stringResource(if (aside) R.string.setup_xiaomi_done else R.string.setup_xiaomi_detail),
+        detail = stringResource(detail),
         error = error?.let { stringResource(R.string.setup_xiaomi_failed, it) },
-        // Restore stays available when done, unlike the other rows.
-        action = stringResource(if (aside) R.string.setup_xiaomi_restore else R.string.setup_xiaomi_move) to
-            { actions.moveXiaomiApp(!aside) },
+        // Taking the choice back stays available when done, unlike the other rows; it also
+        // brings Xiaomi's screen back at once.
+        action = stringResource(if (allowed) R.string.setup_xiaomi_restore else R.string.setup_xiaomi_move) to
+            { actions.moveXiaomiApp(!allowed) },
         showActionWhenDone = true,
         busy = busy,
     )

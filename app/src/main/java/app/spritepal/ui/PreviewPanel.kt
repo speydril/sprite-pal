@@ -47,7 +47,7 @@ import androidx.compose.ui.platform.LocalContext
  * the same as on the back, whatever the front screen's resolution.
  */
 @Composable
-fun PreviewPanel(config: PetConfig, showClock: Boolean, running: Boolean, modifier: Modifier = Modifier) {
+fun PreviewPanel(config: PetConfig, showClock: Boolean, live: LiveState, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     // Only the clock is previewed: notifications and music are the phone's, not samples.
     // Remembered: a new instance would make the update below hand it to the view again, which
@@ -73,7 +73,7 @@ fun PreviewPanel(config: PetConfig, showClock: Boolean, running: Boolean, modifi
             modifier = Modifier.fillMaxSize(),
         )
         LensHint(Modifier.fillMaxSize())
-        if (running) LiveBadge(Modifier.align(Alignment.BottomEnd).padding(bottom = 12.dp, end = 22.dp))
+        if (live != LiveState.OFF) LiveBadge(live, Modifier.align(Alignment.BottomEnd).padding(bottom = 12.dp, end = 22.dp))
     }
 }
 
@@ -130,7 +130,8 @@ private fun LensHint(modifier: Modifier) {
 }
 
 @Composable
-private fun LiveBadge(modifier: Modifier) {
+private fun LiveBadge(live: LiveState, modifier: Modifier) {
+    val waiting = live == LiveState.WAITING
     Row(
         modifier
             .clip(RoundedCornerShape(50))
@@ -138,8 +139,12 @@ private fun LiveBadge(modifier: Modifier) {
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(Pal.Accent))
+        Box(Modifier.size(6.dp).clip(CircleShape).background(if (waiting) Pal.TextFaint else Pal.Accent))
         Spacer(Modifier.width(6.dp))
-        Text(stringResource(R.string.preview_live), style = MaterialTheme.typography.labelSmall, color = Pal.Text)
+        Text(
+            stringResource(if (waiting) R.string.preview_waiting else R.string.preview_live),
+            style = MaterialTheme.typography.labelSmall,
+            color = Pal.Text,
+        )
     }
 }

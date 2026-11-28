@@ -24,6 +24,8 @@ internal object WatchdogPolicy {
     const val TICK_MS = 6_000L
     /** Between ticks while nobody can see the panel; see [tickDelay]. */
     const val DARK_TICK_MS = 60_000L
+    /** A panel that could not be put up for this long gives the rear display back to Xiaomi's screen. */
+    const val GIVE_BACK_AFTER_MS = 45_000L
     const val RELAUNCH_COOLDOWN_MS = 15_000L
     /** An explicit start still wakes the panel if Shizuku becomes ready within this window. */
     const val WAKE_WINDOW_MS = 60_000L
@@ -47,6 +49,15 @@ internal object WatchdogPolicy {
         } else {
             TickStep.Ensure(allowRelaunch = ignoreCooldown || nowMs - lastPlaceAtMs >= RELAUNCH_COOLDOWN_MS)
         }
+
+    /**
+     * Whether Xiaomi's own rear screen should stay out of the panel's way: while the panel
+     * shows, and through a hiccup ([failingSinceMs], 0 when none) shorter than
+     * [GIVE_BACK_AFTER_MS]. A relaunch after a lock or a kill by the system takes a tick or two;
+     * handing the display back and forth for that would only add flicker.
+     */
+    fun panelCountsAsShowing(nowMs: Long, failingSinceMs: Long): Boolean =
+        failingSinceMs == 0L || nowMs - failingSinceMs < GIVE_BACK_AFTER_MS
 
     /** The step relaunched the panel, so the cooldown starts now. */
     fun relaunched(result: String): Boolean = result.contains("relaunching")

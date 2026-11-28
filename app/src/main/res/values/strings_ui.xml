@@ -5,6 +5,7 @@
 
     <!-- Preview -->
     <string name="preview_live">On the back</string>
+    <string name="preview_waiting">Switched on, can\'t show yet</string>
     <string name="preview_lens_hint">Shaded: lenses</string>
 
     <!-- Primary control -->
@@ -18,6 +19,7 @@
     <!-- Problem strip under the preview -->
     <string name="attention_no_back_screen">No back screen found on this phone.</string>
     <string name="attention_shizuku_install">Install Shizuku to put the pet on the back.</string>
+    <string name="attention_back_screen_empty">The back screen is empty: Xiaomi\'s own screen is moved aside and Shizuku has stopped. Start Shizuku and the pet comes back; then stopping the pet returns Xiaomi\'s screen.</string>
     <string name="attention_shizuku_start">Shizuku isn\'t running. It needs starting after every restart.</string>
     <string name="attention_shizuku_allow">Allow Sprite Pal in Shizuku to put the pet on the back.</string>
     <string name="attention_xiaomi">Locking the phone will bring Xiaomi\'s back screen up over the pet.</string>
@@ -58,12 +60,13 @@
     <string name="setup_battery_autostart">Battery is set. Check that Autostart is on too; the phone doesn\'t let Sprite Pal see that.</string>
     <string name="setup_battery_open">Open settings</string>
 
-    <string name="setup_xiaomi_title">Xiaomi back screen app</string>
+    <string name="setup_xiaomi_title">Xiaomi\'s own back screen</string>
     <string name="setup_xiaomi_body">Needed for the pet to stay on. Without this, locking the phone brings Xiaomi\'s own back screen up over it.</string>
-    <string name="setup_xiaomi_detail">Nothing is deleted. While it\'s moved aside, Xiaomi\'s clock and widgets won\'t show on the back.</string>
-    <string name="setup_xiaomi_done">Moved aside, so the pet stays on when you lock the phone. Xiaomi\'s own back screen (clock, widgets) won\'t appear until you restore it.</string>
-    <string name="setup_xiaomi_move">Move aside</string>
-    <string name="setup_xiaomi_restore">Restore</string>
+    <string name="setup_xiaomi_detail">Sprite Pal moves it aside only while the pet is on. Nothing is deleted, and it\'s back whenever you stop the pet or restart the phone.</string>
+    <string name="setup_xiaomi_done">It steps aside while the pet is on and is back whenever the pet is off: stop the pet, or restart the phone, and you have Xiaomi\'s clock and widgets again.</string>
+    <string name="setup_xiaomi_aside_now">Moved aside right now, for the pet. Stop the pet, or restart the phone, and Xiaomi\'s clock and widgets are back.</string>
+    <string name="setup_xiaomi_move">Allow</string>
+    <string name="setup_xiaomi_restore">Don\'t move it aside</string>
     <string name="setup_xiaomi_failed">That didn\'t work: %1$s</string>
 
 

@@ -302,7 +302,8 @@ fun isDone(item: SetupItem, s: SetupStatus): Boolean = when (item) {
     SetupItem.BACK_SCREEN -> s.rearDisplayPresent
     SetupItem.SHIZUKU -> shizukuStep(s) == ShizukuStep.READY
     SetupItem.BATTERY -> s.batteryUnrestricted
-    SetupItem.XIAOMI_APP -> s.xiaomiRearApp != XiaomiRearAppState.ACTIVE
+    // The choice counts, not where the app is right now: it is only aside while the pet shows.
+    SetupItem.XIAOMI_APP -> s.xiaomiAsideWanted
     SetupItem.NOTIFICATION_ACCESS -> s.notificationAccess
 }
 
@@ -324,10 +325,19 @@ fun outstandingSetup(s: SetupStatus): List<SetupItem> = setupRows(s).filterNot {
 
 /**
  * True when the pet would be covered by Xiaomi's own rear screen the next time the phone is
- * locked, because that app is still active. Raised as a strip under the preview (see [attention]).
+ * locked, because the user has not let Sprite Pal move it aside. Raised as a strip under the
+ * preview (see [attention]).
  */
 fun xiaomiWillCover(s: SetupStatus?): Boolean =
-    s != null && s.rearDisplayPresent && s.xiaomiRearApp == XiaomiRearAppState.ACTIVE
+    s != null && s.rearDisplayPresent && s.xiaomiRearApp != XiaomiRearAppState.ABSENT && !s.xiaomiAsideWanted
+
+/**
+ * True when the back screen has nothing to show: Xiaomi's own screen is moved aside and
+ * Shizuku, the only way to put the pet up or to give Xiaomi's screen back, is not running
+ * (it died under a running pet). Starting Shizuku ends it either way.
+ */
+fun backScreenEmpty(s: SetupStatus?): Boolean =
+    s != null && s.xiaomiRearApp == XiaomiRearAppState.MOVED_ASIDE && shizukuStep(s) == ShizukuStep.NOT_RUNNING
 
 /** Why the pet cannot start (the button then looks muted and leads to Setup); null when it can. */
 enum class StartBlocker { CHECKING, NO_BACK_SCREEN, SHIZUKU_NOT_INSTALLED, SHIZUKU_NOT_RUNNING, SHIZUKU_NOT_ALLOWED }
@@ -370,7 +380,7 @@ fun setupBadge(s: SetupStatus?): Int = s?.let { outstandingSetup(it).size } ?: 0
  * A problem worth a strip under the preview on every tab but Setup (which lists it anyway):
  * what stops the pet from going on the back, then Xiaomi's screen taking over on lock.
  */
-enum class Attention { NO_BACK_SCREEN, SHIZUKU_NOT_INSTALLED, SHIZUKU_NOT_RUNNING, SHIZUKU_NOT_ALLOWED, XIAOMI_WILL_COVER }
+enum class Attention { NO_BACK_SCREEN, SHIZUKU_NOT_INSTALLED, BACK_SCREEN_EMPTY, SHIZUKU_NOT_RUNNING, SHIZUKU_NOT_ALLOWED, XIAOMI_WILL_COVER }
 
 /** The one problem to surface in [section], most urgent first; null when there is none. */
 fun attention(s: SetupStatus?, section: Section): Attention? {
@@ -378,7 +388,7 @@ fun attention(s: SetupStatus?, section: Section): Attention? {
     if (!s.rearDisplayPresent) return Attention.NO_BACK_SCREEN
     return when (shizukuStep(s)) {
         ShizukuStep.NOT_INSTALLED -> Attention.SHIZUKU_NOT_INSTALLED
-        ShizukuStep.NOT_RUNNING -> Attention.SHIZUKU_NOT_RUNNING
+        ShizukuStep.NOT_RUNNING -> if (backScreenEmpty(s)) Attention.BACK_SCREEN_EMPTY else Attention.SHIZUKU_NOT_RUNNING
         ShizukuStep.NOT_ALLOWED -> Attention.SHIZUKU_NOT_ALLOWED
         ShizukuStep.READY -> if (xiaomiWillCover(s)) Attention.XIAOMI_WILL_COVER else null
     }
@@ -386,6 +396,19 @@ fun attention(s: SetupStatus?, section: Section): Attention? {
 
 /** A start or stop just asked for; the button holds still for a moment so it is not undone by a double tap. */
 enum class Transition { STARTING, STOPPING }
+
+/**
+ * What the badge on the preview says. [WAITING]: the pet is switched on but cannot be on the
+ * back right now (Shizuku stopped at a restart, say). Saying "On the back" then sent the owner
+ * to the on/off button, which read "Stop" and switched the pet off for good.
+ */
+enum class LiveState { OFF, ON_THE_BACK, WAITING }
+
+fun liveState(s: SetupStatus?, running: Boolean): LiveState = when {
+    !running -> LiveState.OFF
+    s != null && startBlocker(s, running = false) != null -> LiveState.WAITING
+    else -> LiveState.ON_THE_BACK
+}
 
 /** What the on/off button shows. [BLOCKED] looks off and leads to Setup instead of starting. */
 enum class PowerState { READY, BLOCKED, STARTING, ON, STOPPING }

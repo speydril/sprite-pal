@@ -68,8 +68,8 @@ class DebugRearReceiver : BroadcastReceiver() {
                     try {
                         when (cmd) {
                             "diag" -> RearController.diagnostics(ctx).lines().forEach { log(it) }
-                            "remove-xiaomi" -> log("remove-xiaomi: ${RearController.removeXiaomiRearApp(ctx)}")
-                            else -> log("restore-xiaomi: ${RearController.restoreXiaomiRearApp(ctx)}")
+                            "remove-xiaomi" -> log("remove-xiaomi: ${RearController.setXiaomiAside(ctx, true)}")
+                            else -> log("restore-xiaomi: ${RearController.setXiaomiAside(ctx, false)}")
                         }
                     } finally {
                         pending.finish()

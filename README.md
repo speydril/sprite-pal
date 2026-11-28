@@ -107,11 +107,13 @@ With more than one device attached, pick one: `adb -s <serial> install …`.
 3. In the system's app settings for Sprite Pal, set battery to **No restrictions** and turn on
    **Autostart**. Without Autostart HyperOS refuses to restart the app after an update or a reboot
    (`process is not permitted to auto start`).
-4. **Move Xiaomi's rear app aside.** This one is needed: otherwise locking the phone brings
-   Xiaomi's own rear screen up over the pet. On Android 17 the system refuses to uninstall it for
-   the user, so it is suspended instead (`pm suspend --user 0 com.xiaomi.subscreencenter`) and
-   stopped. Nothing is deleted. While it is suspended Xiaomi's rear screen (clock, widgets) does
-   not appear at all; **Restore** (on the Setup tab) lifts the suspension.
+4. **Let Xiaomi's own rear screen step aside** (the **Allow** button). This one is needed:
+   otherwise locking the phone brings Xiaomi's rear screen up over the pet. Sprite Pal moves it
+   aside only while the pet shows, and gives it back whenever the pet does not: when you stop
+   the pet (button or tile), when the phone shuts down or restarts, and when the pet could not
+   be put up for 45 s. On Android 17 the system refuses to uninstall it for the user, so "aside"
+   is a suspension (`pm suspend --user 0 com.xiaomi.subscreencenter`) plus a stop; nothing is
+   deleted. See [If the back screen stays empty](#if-the-back-screen-stays-empty).
 5. Optional: **Notification access**, for notifications and music on the back. The setup row
    opens the system screen; turn Sprite Pal on. If the switch is greyed out (HyperOS/Android
    "restricted settings" for sideloaded apps): App info → ⋮ → **Allow restricted settings**, then
@@ -132,13 +134,35 @@ you do; a bar at the bottom switches between three tabs, each keeping its own sc
 - **Settings**: size and background first (visible with the preview at full size), then what
   shows on the back (clock, notifications, music), staying on when locked and dimming, and the
   swipes.
-- **Setup**: every setup step with its button, the Xiaomi app's **Restore**, and
+- **Setup**: every setup step with its button (the Xiaomi row can be taken back there), and
   **Diagnostics**. The tab shows how many required steps are left. When Shizuku is not running
   (or not installed or allowed) a strip under the preview says so on every tab, with the button
   that fixes it.
 
 Installing over USB needs **Install via USB** switched on in Developer options, and the prompt
 on the phone accepted.
+
+## If the back screen stays empty
+
+The suspension of Xiaomi's rear screen can only be lifted from the shell: through Shizuku, or
+adb. Sprite Pal lifts it whenever it sees the pet go (stop, shutdown, restart, the pet failing to
+show). The one case it cannot see coming is Shizuku itself stopping while the pet is on (HyperOS
+sometimes stops it when the Wi-Fi or the debugging settings change): then neither the pet nor
+Xiaomi's screen can show, and the app says so in a strip under the preview. Ways back, quickest
+first:
+
+1. **Start Shizuku again** (its app → Start; wireless debugging has to be on). The pet returns
+   by itself within a minute. If you want Xiaomi's screen instead, now press the pet's on/off
+   button: stopping gives it back.
+2. **Restart the phone** only helps if Sprite Pal was running when it shut down (it gives the
+   screen back on the way down). After a hard power-off, use 1 or 3.
+3. **From a computer**, with USB or wireless debugging:
+
+       adb shell pm unsuspend --user 0 com.xiaomi.subscreencenter
+       adb shell pm install-existing --user 0 com.xiaomi.subscreencenter
+
+   and to keep Sprite Pal from moving it aside again: Setup tab → Xiaomi's own back screen →
+   **Don't move it aside**, or simply stop the pet.
 
 ## On a real phone
 

@@ -359,9 +359,11 @@ class UiLogicTest {
         assertEquals(SetupItem.BACK_SCREEN, setupRows(s).first())
     }
 
-    @Test fun `xiaomi app counts as done once moved aside`() {
-        assertTrue(isDone(SetupItem.XIAOMI_APP, allDone))
-        assertFalse(isDone(SetupItem.XIAOMI_APP, allDone.copy(xiaomiRearAppPresent = true)))
+    @Test fun `xiaomi's screen counts as done once the owner lets it step aside, wherever it is right now`() {
+        assertTrue("aside for a running pet", isDone(SetupItem.XIAOMI_APP, allDone))
+        assertTrue("back while the pet is off", isDone(SetupItem.XIAOMI_APP, allDone.copy(xiaomiRearAppPresent = true)))
+        assertFalse(isDone(SetupItem.XIAOMI_APP, allDone.copy(xiaomiRearAppPresent = true, xiaomiAsideWanted = false)))
+        assertFalse(isDone(SetupItem.XIAOMI_APP, firstRun))
     }
 
     @Test fun `xiaomi row is left out on a phone without that app`() {
@@ -372,8 +374,9 @@ class UiLogicTest {
         assertFalse(xiaomiWillCover(none))
     }
 
-    @Test fun `xiaomi app covering the pet is flagged only while it is active`() {
-        assertTrue(xiaomiWillCover(allDone.copy(xiaomiRearAppPresent = true)))
+    @Test fun `xiaomi's screen covering the pet is flagged only while it may not step aside`() {
+        assertTrue(xiaomiWillCover(allDone.copy(xiaomiRearAppPresent = true, xiaomiAsideWanted = false)))
+        assertFalse("allowed, and back because the pet is off", xiaomiWillCover(allDone.copy(xiaomiRearAppPresent = true)))
         assertFalse(xiaomiWillCover(allDone))
         assertFalse(xiaomiWillCover(null))
         assertFalse(xiaomiWillCover(firstRun.copy(rearDisplayPresent = false)))
@@ -419,14 +422,29 @@ class UiLogicTest {
         assertEquals(0, setupBadge(allDone.copy(notificationAccess = false)))
     }
 
+    @Test fun `the preview says on the back only when the pet can be there`() {
+        assertEquals(LiveState.OFF, liveState(allDone, running = false))
+        assertEquals(LiveState.ON_THE_BACK, liveState(allDone, running = true))
+        assertEquals("not known yet: no alarm", LiveState.ON_THE_BACK, liveState(null, running = true))
+        // After a restart: still switched on, but Shizuku is gone and nothing can show.
+        assertEquals(LiveState.WAITING, liveState(allDone.copy(shizukuRunning = false), running = true))
+        assertEquals(LiveState.WAITING, liveState(allDone.copy(shizukuGranted = false), running = true))
+        assertEquals(LiveState.WAITING, liveState(allDone.copy(rearDisplayPresent = false), running = true))
+    }
+
     @Test fun `attention strip shows the most urgent problem, never on setup`() {
         assertNull(attention(allDone, Section.CREATURE))
         assertNull(attention(null, Section.CREATURE))
         assertEquals(Attention.SHIZUKU_NOT_INSTALLED, attention(firstRun, Section.CREATURE))
-        assertEquals(Attention.SHIZUKU_NOT_RUNNING, attention(allDone.copy(shizukuRunning = false), Section.SETTINGS))
+        assertEquals(Attention.SHIZUKU_NOT_RUNNING, attention(allDone.copy(shizukuRunning = false, xiaomiRearAppPresent = true), Section.SETTINGS))
+        // Shizuku died under a running pet: Xiaomi's screen is still aside and nothing can show.
+        assertEquals(Attention.BACK_SCREEN_EMPTY, attention(allDone.copy(shizukuRunning = false), Section.SETTINGS))
+        assertTrue(backScreenEmpty(allDone.copy(shizukuRunning = false)))
+        assertFalse(backScreenEmpty(allDone))
+        assertFalse(backScreenEmpty(null))
         assertEquals(Attention.SHIZUKU_NOT_ALLOWED, attention(allDone.copy(shizukuGranted = false), Section.CREATURE))
         assertEquals(Attention.NO_BACK_SCREEN, attention(firstRun.copy(rearDisplayPresent = false), Section.CREATURE))
-        assertEquals(Attention.XIAOMI_WILL_COVER, attention(allDone.copy(xiaomiRearAppPresent = true), Section.CREATURE))
+        assertEquals(Attention.XIAOMI_WILL_COVER, attention(allDone.copy(xiaomiRearAppPresent = true, xiaomiAsideWanted = false), Section.CREATURE))
         // Battery alone is left to the badge.
         assertNull(attention(allDone.copy(batteryUnrestricted = false), Section.CREATURE))
         assertNull(attention(firstRun, Section.SETUP))

@@ -1,6 +1,7 @@
 package app.spritepal.rear.service
 
 import app.spritepal.rear.RearAction
+import app.spritepal.rear.XiaomiRearAppState
 import app.spritepal.rear.RearActionScope
 import app.spritepal.rear.shell.RearUserService
 import org.junit.Assert.assertEquals
@@ -144,6 +145,36 @@ class WatchdogPolicyTest {
         assertEquals(PanelStatus.TROUBLE, WatchdogPolicy.status("place: task 9 stuck on display 0 (fallback)"))
         assertEquals(PanelStatus.ON, WatchdogPolicy.status("ensure: ok"))
         assertEquals(PanelStatus.ON, WatchdogPolicy.status(RearUserService.GUEST_IN_FRONT))
+    }
+}
+
+class XiaomiRearScreenTest {
+    private val active = XiaomiRearAppState.ACTIVE
+    private val aside = XiaomiRearAppState.MOVED_ASIDE
+
+    @Test fun `it steps aside only while the panel shows and the owner allows it`() {
+        assertEquals(XiaomiRearScreen.Step.ASIDE, XiaomiRearScreen.plan(active, wanted = true, panelShowing = true))
+        assertEquals(XiaomiRearScreen.Step.NONE, XiaomiRearScreen.plan(aside, wanted = true, panelShowing = true))
+        assertEquals(XiaomiRearScreen.Step.NONE, XiaomiRearScreen.plan(active, wanted = false, panelShowing = true))
+    }
+
+    @Test fun `it comes back whenever the panel is not showing, and when the owner takes the choice back`() {
+        assertEquals("stopped, shutting down, cannot be shown", XiaomiRearScreen.Step.BACK, XiaomiRearScreen.plan(aside, wanted = true, panelShowing = false))
+        assertEquals(XiaomiRearScreen.Step.BACK, XiaomiRearScreen.plan(aside, wanted = false, panelShowing = true))
+        assertEquals(XiaomiRearScreen.Step.BACK, XiaomiRearScreen.plan(aside, wanted = false, panelShowing = false))
+        assertEquals(XiaomiRearScreen.Step.NONE, XiaomiRearScreen.plan(active, wanted = true, panelShowing = false))
+    }
+
+    @Test fun `a phone without that app is left alone`() {
+        for (wanted in listOf(true, false)) for (showing in listOf(true, false)) {
+            assertEquals(XiaomiRearScreen.Step.NONE, XiaomiRearScreen.plan(XiaomiRearAppState.ABSENT, wanted, showing))
+        }
+    }
+
+    @Test fun `a hiccup keeps it aside, a panel that stays away gives the display back`() {
+        assertTrue(WatchdogPolicy.panelCountsAsShowing(nowMs = 500_000, failingSinceMs = 0))
+        assertTrue("a relaunch after a kill or a lock", WatchdogPolicy.panelCountsAsShowing(500_000, 500_000 - 12_000))
+        assertFalse(WatchdogPolicy.panelCountsAsShowing(500_000, 500_000 - WatchdogPolicy.GIVE_BACK_AFTER_MS))
     }
 }
 

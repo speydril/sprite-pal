@@ -21,6 +21,7 @@ internal object PanelState {
     private const val LEGACY_KEY_ON = "pet_on"
     private const val KEY_CONFIG = "config_json"
     private const val KEY_DEBUG_DISPLAY = "debug_display_id"
+    private const val KEY_XIAOMI_ASIDE = "xiaomi_aside_wanted"
 
     /** The rear panel's logical display id on the Xiaomi 17 Pro and 18 Pro. */
     const val DEFAULT_REAR_DISPLAY = 1
@@ -48,6 +49,19 @@ internal object PanelState {
         RearConfig.fromJson(prefs(context).getString(KEY_CONFIG, null), RearKit.registry.defaultPageId)
 
     fun savedPanel(context: Context): PanelConfig = savedConfig(context).panel
+
+    /**
+     * Whether the user lets the panel move Xiaomi's own rear screen aside while it shows (see
+     * [XiaomiRearScreen]); null when they never chose.
+     */
+    fun xiaomiAsideChoice(context: Context): Boolean? {
+        val p = prefs(context)
+        return if (p.contains(KEY_XIAOMI_ASIDE)) p.getBoolean(KEY_XIAOMI_ASIDE, false) else null
+    }
+
+    fun setXiaomiAsideChoice(context: Context, wanted: Boolean) {
+        prefs(context).edit().putBoolean(KEY_XIAOMI_ASIDE, wanted).apply()
+    }
 
     /** The rear display id: [DEFAULT_REAR_DISPLAY], unless a debug build was told otherwise. */
     fun displayId(context: Context): Int {

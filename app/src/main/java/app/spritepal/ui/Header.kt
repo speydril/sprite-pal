@@ -53,7 +53,7 @@ fun Header(
     config: PetConfig,
     showClock: Boolean,
     selected: SpriteEntry?,
-    running: Boolean,
+    live: LiveState,
     power: PowerState,
     attention: Attention?,
     collapse: PreviewCollapse,
@@ -68,7 +68,7 @@ fun Header(
     val showNameLine = caption.name != null && (caption.number != null || caption.alternateName != null)
     Column(Modifier.padding(horizontal = Pal.Gutter), horizontalAlignment = Alignment.CenterHorizontally) {
         TopBar(power, onPower)
-        PreviewPanel(config, showClock, running, previewWidth)
+        PreviewPanel(config, showClock, live, previewWidth)
         Spacer(Modifier.height(6.dp))
         if (showNameLine) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -153,6 +153,7 @@ private fun AttentionStrip(attention: Attention, actions: AttentionActions) {
     val (message, action) = when (attention) {
         Attention.NO_BACK_SCREEN -> R.string.attention_no_back_screen to null
         Attention.SHIZUKU_NOT_INSTALLED -> R.string.attention_shizuku_install to (R.string.setup_shizuku_get to actions.setup.getShizuku)
+        Attention.BACK_SCREEN_EMPTY -> R.string.attention_back_screen_empty to (R.string.setup_shizuku_open to actions.setup.requestShizuku)
         Attention.SHIZUKU_NOT_RUNNING -> R.string.attention_shizuku_start to (R.string.setup_shizuku_open to actions.setup.requestShizuku)
         Attention.SHIZUKU_NOT_ALLOWED -> R.string.attention_shizuku_allow to (R.string.setup_allow to actions.setup.requestShizuku)
         Attention.XIAOMI_WILL_COVER -> R.string.attention_xiaomi to (R.string.attention_open_setup to actions.openSetup)

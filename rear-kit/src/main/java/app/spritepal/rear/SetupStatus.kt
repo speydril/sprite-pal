@@ -23,6 +23,12 @@ data class SetupStatus(
      * [RearController.openNotificationAccessSettings].
      */
     val notificationAccess: Boolean = false,
+    /**
+     * The user lets the panel move Xiaomi's rear launcher aside while it shows
+     * ([RearController.setXiaomiAside]). It is aside only then: with the panel off it is back,
+     * so [xiaomiRearApp] being active does not mean the choice was not made.
+     */
+    val xiaomiAsideWanted: Boolean = !xiaomiRearAppPresent && xiaomiRearAppInstalled,
 ) {
     val xiaomiRearApp: XiaomiRearAppState
         get() = when {
