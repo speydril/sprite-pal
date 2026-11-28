@@ -32,10 +32,16 @@ internal object XiaomiRearScreen {
 
     /**
      * The user's choice. Never made (a phone set up by a build where moving it aside was a step
-     * done by hand): it counts as made if it is aside now.
+     * done by hand): it counts as made if it is aside now, and that is written down at once.
+     * Read again later it would be lost: giving the screen back when the panel stops leaves it
+     * active, which looked like "never allowed" and let it cover the panel at every lock.
      */
-    fun wanted(context: Context): Boolean =
-        PanelState.xiaomiAsideChoice(context) ?: (state(context) == XiaomiRearAppState.MOVED_ASIDE)
+    fun wanted(context: Context): Boolean {
+        PanelState.xiaomiAsideChoice(context)?.let { return it }
+        if (state(context) != XiaomiRearAppState.MOVED_ASIDE) return false
+        PanelState.setXiaomiAsideChoice(context, true)
+        return true
+    }
 
     /**
      * Active = installed for this user and not suspended, i.e. able to put itself on screen.

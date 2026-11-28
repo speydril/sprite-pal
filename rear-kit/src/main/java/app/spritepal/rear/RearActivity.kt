@@ -1,6 +1,7 @@
 package app.spritepal.rear
 
 import android.app.Activity
+import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -77,6 +78,9 @@ class RearActivity : Activity() {
                 ACTION_CONFIG -> intent.getStringExtra(EXTRA_CONFIG)?.let { applyConfig(parse(it), "broadcast") }
                 ACTION_SIGNALS -> applySignals(RearSignals.fromJson(intent.getStringExtra(EXTRA_SIGNALS)))
                 ACTION_STOP -> finishAndRemoveTask()
+                // Unlocked while still on the main display (where a lock-time start lands
+                // first): out of the owner's way now, not at the watchdog's next look.
+                Intent.ACTION_USER_PRESENT -> checkPlacement()
             }
         }
     }
@@ -108,6 +112,7 @@ class RearActivity : Activity() {
             addAction(ACTION_CONFIG)
             addAction(ACTION_STOP)
             addAction(ACTION_SIGNALS)
+            addAction(Intent.ACTION_USER_PRESENT)
         }, RECEIVER_NOT_EXPORTED)
         readGeometry()
         // An intent without our extra (a re-creation, or a start by anything but our shell
@@ -249,6 +254,13 @@ class RearActivity : Activity() {
 
     private fun checkPlacement() {
         if (display?.displayId != Display.DEFAULT_DISPLAY) return
+        // On the main display with the phone unlocked means in front of the owner's eyes, over
+        // whatever they were doing: step back at once. The watchdog moves the task to the rear,
+        // where it comes up again. Locked, it stays: that is the route onto the rear then.
+        if (getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == false) {
+            Log.i(TAG, "on the main display while the phone is in use: stepping back")
+            runCatching { moveTaskToBack(true) }
+        }
         // Off the rear (keyguard hoist or a system move). Ask the watchdog to act now instead
         // of on its next tick. Harmless if the service is not running.
         runCatching { PanelService.requestCheck(this) }

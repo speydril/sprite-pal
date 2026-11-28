@@ -57,10 +57,13 @@ class RearUserService(context: Context) : IRearService.Stub() {
             // deny" in its own log; `am start` still prints "Starting"). Measured on an 18 Pro:
             // a task left behind by a dead process, or one sitting under Xiaomi's rear launcher,
             // then makes every later start look done while nothing shows. Clear it and start
-            // without naming a display; on HyperOS that start lands on the rear by itself, and
-            // anywhere else the task is moved over.
-            via = "fallback(${state.what.name.lowercase()} after direct start)"
-            if (state.what == Panel.COVERED && keyguardShowing()) {
+            // afresh. Locked, that start names no display: it lands on the main display and
+            // the task is moved over (measured on the 18 Pro: about half a second there).
+            // Unlocked, that half second is the panel flashing up over whatever the owner is
+            // doing on the front, and a start aimed at the rear is allowed: so it is aimed.
+            val locked = keyguardShowing()
+            via = "fallback(${state.what.name.lowercase()} after direct start, ${if (locked) "through the main display" else "afresh"})"
+            if (state.what == Panel.COVERED && locked) {
                 // Alive under Xiaomi's rear launcher on a locked phone. Nothing raises it now:
                 // HyperOS refuses every start of ours aimed at the rear while locked, so
                 // clearing the task (as below) only loses the panel until the unlock. Seen on
@@ -69,7 +72,11 @@ class RearUserService(context: Context) : IRearService.Stub() {
                 return note("place: waiting, task ${state.task?.taskId} is covered while the phone is locked")
             }
             if (state.what == Panel.HUSK || state.what == Panel.COVERED) removeOwnTasks()
-            run("am", "start", "-n", component, "--es", RearActivity.EXTRA_CONFIG, config)
+            if (locked) {
+                run("am", "start", "-n", component, "--es", RearActivity.EXTRA_CONFIG, config)
+            } else {
+                run("am", "start", "--display", displayId.toString(), "-n", component, "--es", RearActivity.EXTRA_CONFIG, config)
+            }
             val started = waitForTask(displayId, anyDisplay = true)
             if (started != null && started.displayId != displayId) {
                 run("am", "display", "move-stack", started.rootTaskId.toString(), displayId.toString())
