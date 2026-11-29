@@ -101,9 +101,14 @@ becomes the default page's settings (`RearConfig.fromJson(json, legacyPageId)`).
 
 **Start.** `RearController.start(context, config)` saves "on" and the document and starts
 `PanelService` with "wake". Its first tick calls `place`: `am start --display <id> -n
-app.spritepal/app.spritepal.rear.RearActivity --es config '<json>'`; if the task does not appear on
-that display, start on the front and `am display move-stack`; then `input -d <id> keyevent
-KEYCODE_WAKEUP`. Nothing else ever wakes a display, except the lock relight below.
+app.spritepal/app.spritepal.rear.RearActivity --es config '<json>'`; if the panel is not up after
+that, the fallback clears what is left and starts afresh: locked (HyperOS refuses starts aimed at
+the rear then) without naming a display, moving the task over with `am display move-stack`;
+unlocked, aimed at the rear again, because the display-less start lands on the main display for
+half a second, in front of the owner. Then `input -d <id> keyevent KEYCODE_WAKEUP`. Nothing else
+ever wakes a display, except the lock relight below. An activity that finds itself on the main
+display with the phone unlocked steps back at once (`RearActivity.checkPlacement`) and the
+watchdog moves its task to the rear.
 
 **Showing.** `RearActivity` picks its document (the launch extra if it carries this app's launch
 token, since the activity is exported and anyone can start it: `RearLaunchConfig.sign` /
@@ -120,6 +125,18 @@ the rear display dark, and at once when either lights up) `Watchdog.tick` asks t
 task, relaunched at most once per 15 s (unless the display is lent to that app, see below); never
 woken. Each shell call re-checks "still on" first,
 and `RearController.stop` removes the task after 1.5 s in case a relaunch was in flight.
+
+**Xiaomi's own rear screen.** Its launcher (`com.xiaomi.subscreencenter`) comes up over the panel
+at every lock, so it has to be out of the way while the panel shows; but "aside" is a suspension
+that outlasts a reboot and only the shell can lift, and with it aside and no panel the rear
+display has nothing to show. `service/XiaomiRearScreen` therefore ties it to the panel
+(`plan`, pure): aside while the panel shows and the owner allows it
+(`RearController.setXiaomiAside`, kept in `PanelState`), back otherwise. `settle` is called by
+the watchdog after every tick (showing; or not, once the panel has failed to come up for
+`WatchdogPolicy.GIVE_BACK_AFTER_MS`), by `RearController.stop`, by `PanelService` on
+`ACTION_SHUTDOWN` (the shell is still there then), and when Shizuku comes back while the panel is
+off. Not covered: Shizuku dying under a running panel; the app then says so
+(`backScreenEmpty` in the front app's `UiLogic`).
 
 **Lock.** On the front screen turning off, `LockRelight` notes whether the rear was lit; 0.7 s
 later, if the panel is on and `stayOnWhenLocked` is set and it was lit, it ticks ignoring the

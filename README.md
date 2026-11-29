@@ -77,49 +77,88 @@ primary type first. Blank names are skipped. An empty `types` array clears inher
 
 Keep third-party metadata outside the repository and for personal sideloading.
 
-## Build and install
+## Install guide
+
+About fifteen minutes the first time. You need a computer once, to build the app and put it on
+the phone; after that everything is done on the phone.
+
+**What you need**
+
+- A Xiaomi 17 Pro or 18 Pro (HyperOS, Android 16 or later).
+- A computer with JDK 17 and the Android SDK (platform 36); `local.properties` in this folder
+  points `sdk.dir` at the SDK.
+- The sprite images in a folder next to this one (see [Sprites](#sprites)).
+- On the phone: Developer options switched on (Settings → About phone → tap "OS version" seven
+  times), and in them **USB debugging**, **Install via USB** and **USB debugging (Security
+  settings)**.
+
+**1. Build and install the app**
 
 ```bash
 ./gradlew :app:assembleRelease
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
-Needs JDK 17 and the Android SDK (platform 36); `local.properties` must point `sdk.dir` at it.
-The release build is signed with the local debug key so it installs without any signing setup.
-`assembleDebug` builds the same app plus the adb test commands described under [Layout](#layout).
-With more than one device attached, pick one: `adb -s <serial> install …`.
+Accept the install prompt on the phone. With more than one device attached, name one:
+`adb -s <serial> install …`. The release build is signed with this computer's debug key, so it
+needs no signing setup; keep building updates on the same computer, or the phone will refuse
+them until the app is uninstalled.
 
-## Setup on the phone
+**2. Install and start Shizuku**
 
-1. Install Shizuku and start it. Either over USB from a computer:
-   ```bash
-   adb shell 'P=$(pm path moe.shizuku.privileged.api | head -n1 | cut -d: -f2); $(dirname $P)/lib/arm64/libshizuku.so'
-   ```
-   or on the phone alone: Developer options → Wireless debugging, pair once from Shizuku's
-   **Pairing** notification, then **Start**. Also turn on **USB debugging (Security settings)**.
-   Shizuku does not survive a reboot: start it again after each one. The pet comes back by itself
-   within a minute of Shizuku running (Sprite Pal asks the Shizuku app for it, no need to open
-   either app again), but it won't light a dark rear screen on its own.
-2. Open Sprite Pal. While the pet cannot go on the back it opens on the **Setup** tab; work down
-   the list: allow it in Shizuku ("Allow all the time"),
-   (Sprite Pal shows no notification of its own: it does not ask for the permission, so the
-   one Android requires of an app that keeps running stays out of the status bar.)
-3. In the system's app settings for Sprite Pal, set battery to **No restrictions** and turn on
-   **Autostart**. Without Autostart HyperOS refuses to restart the app after an update or a reboot
-   (`process is not permitted to auto start`).
-4. **Let Xiaomi's own rear screen step aside** (the **Allow** button). This one is needed:
-   otherwise locking the phone brings Xiaomi's rear screen up over the pet. Sprite Pal moves it
-   aside only while the pet shows, and gives it back whenever the pet does not: when you stop
-   the pet (button or tile), when the phone shuts down or restarts, and when the pet could not
-   be put up for 45 s. On Android 17 the system refuses to uninstall it for the user, so "aside"
-   is a suspension (`pm suspend --user 0 com.xiaomi.subscreencenter`) plus a stop; nothing is
-   deleted. See [If the back screen stays empty](#if-the-back-screen-stays-empty).
-5. Optional: **Notification access**, for notifications and music on the back. The setup row
-   opens the system screen; turn Sprite Pal on. If the switch is greyed out (HyperOS/Android
-   "restricted settings" for sideloaded apps): App info → ⋮ → **Allow restricted settings**, then
-   try again.
-6. Pick a creature, press **Show on back** (top right). A quick-settings tile ("Sprite Pal")
-   toggles it too.
+Sprite Pal cannot reach the back screen by itself; [Shizuku](https://shizuku.rikka.app/) gives
+it the one privileged command channel it needs. Install Shizuku from its site or an app store,
+then start it, on the phone alone:
+
+1. Developer options → **Wireless debugging** on (the phone must be on Wi-Fi).
+2. Open Shizuku → "Start via Wireless debugging" → **Pairing**. Follow its notification once:
+   in Wireless debugging tap "Pair device with pairing code" and type the six digits into
+   Shizuku's notification.
+3. Back in Shizuku, tap **Start**. "Shizuku is running" appears at the top.
+
+(From a computer instead, any time: `adb shell 'P=$(pm path moe.shizuku.privileged.api | head -n1 |
+cut -d: -f2); $(dirname $P)/lib/arm64/libshizuku.so'`.)
+
+**3. First run of Sprite Pal**
+
+Open Sprite Pal. While the pet cannot go on the back it opens on the **Setup** tab; work down
+the list, each row has its button:
+
+1. **Shizuku**: tap Allow, and choose "Allow all the time" in Shizuku's dialog.
+2. **Xiaomi's own back screen**: tap **Allow**. Needed, or locking the phone brings Xiaomi's
+   screen up over the pet. Sprite Pal moves it aside only while the pet shows and gives it back
+   whenever the pet does not (you stop the pet, the phone shuts down or restarts, the pet could
+   not be shown for 45 s). Nothing is deleted: on Android 17 "aside" is a suspension
+   (`pm suspend --user 0 com.xiaomi.subscreencenter`) plus a stop.
+3. **Battery and autostart**: the button opens the system's page for Sprite Pal. Set Battery
+   saver to **No restrictions** and switch **Autostart** on. Without them HyperOS closes the app
+   in the background and does not bring it back after a restart.
+4. Optional, **Notification access**: for notifications and music on the back. If the switch on
+   the system screen is greyed out (a restriction for sideloaded apps): App info → ⋮ → **Allow
+   restricted settings**, then try again.
+
+Then pick a creature on the Creature tab and press **Show on back** (top right). The
+quick-settings tile "Sprite Pal" switches the pet on and off too.
+
+**4. So it survives a restart**
+
+Shizuku stops whenever the phone restarts (a system update restarts it too). Until Shizuku runs
+again the pet cannot show, and you have Xiaomi's normal back screen meanwhile.
+
+- Do the same for **Shizuku** as for Sprite Pal: Settings → Apps → Shizuku → **Autostart** on,
+  Battery saver **No restrictions**. It can then start itself after a restart while the phone is
+  on Wi-Fi (not yet confirmed on an 18 Pro).
+- Otherwise, after a restart: Wireless debugging on → Shizuku → **Start**. No pairing again.
+- Either way the pet comes back by itself within a minute of Shizuku running; there is no need
+  to open Sprite Pal. It won't light a dark back screen on its own: tap **Show on back** or the
+  tile for that.
+
+**Updating**: build and `adb install -r` again. Settings and permissions are kept, and the pet
+returns by itself.
+
+**Something not working?** The app says what is wrong in a strip under the preview, with the
+button that fixes it. See also [If the back screen stays empty](#if-the-back-screen-stays-empty)
+and **Diagnostics** on the Setup tab.
 
 ## The app
 
@@ -137,10 +176,8 @@ you do; a bar at the bottom switches between three tabs, each keeping its own sc
 - **Setup**: every setup step with its button (the Xiaomi row can be taken back there), and
   **Diagnostics**. The tab shows how many required steps are left. When Shizuku is not running
   (or not installed or allowed) a strip under the preview says so on every tab, with the button
-  that fixes it.
-
-Installing over USB needs **Install via USB** switched on in Developer options, and the prompt
-on the phone accepted.
+  that fixes it; and while the pet is switched on but cannot be shown, the badge on the preview
+  reads "Switched on, can't show yet" instead of "On the back".
 
 ## If the back screen stays empty
 
@@ -166,34 +203,44 @@ first:
 
 ## On a real phone
 
-Checked on a Xiaomi 18 Pro (model M610BB, HyperOS on Android 17), 2026-11-21:
+Checked on a Xiaomi 18 Pro (model M610BB, HyperOS on Android 17), 2026-11-21 to 2026-11-29:
 
-- The pet appears on the back: `place: ok … on display 1 via direct`.
-- The rear screen reports 912×596 px, a lens cutout 296 px wide and 106 px corners; those measured
-  values are used.
-- With Xiaomi's rear app suspended, **the pet stays through a lock** and the rear screen stays lit.
+- The pet appears on the back: `place: ok … on display 1 via direct`. The rear screen reports
+  912×596 px, a lens cutout 296 px wide and 106 px corners; those measured values are used.
+- With Xiaomi's rear screen aside, **the pet stays through a lock** and the rear screen stays lit.
   Without it, Xiaomi's launcher covers the pet the moment the phone locks.
 - The double-tap flag exists (`miuiFlags` 0x100) and is set.
+- **Flicks**: left for the music player, right to come back, right from the creature for the
+  camera, which opens on the back and closes back to the creature. A thumb's flicks measured
+  70 to 270 ms; the thresholds are set from that.
+- **Notifications and music**: notification access is granted and stays connected across
+  updates; real notifications and a real player's session arrive.
+- **Restarts**: after a system update restarted the phone, Sprite Pal's service came back by
+  itself (Autostart on) and waited for Shizuku. With Shizuku started again, the app reconnects
+  without being opened (a Shizuku restarted under a running pet: reconnected in 1.5 s), and with
+  the pet switched off it gives Xiaomi's rear screen back by itself.
+- HyperOS kills the rear process a few times a day (`umms_selfcheck`, low memory); the watchdog
+  puts the pet back.
 - Rear process at the largest creature size: about 10% of one core, 42 MB, median frame 5 ms
   (before the idle frame-skipping work).
 
 Not yet tried on the phone:
 
-1. **The camera on a swipe right** (new; the start command is Xiaomi's own, measured on a 17 Pro,
-   not yet on an 18 Pro): it should open on the back, stay there, and close back to the creature.
-2. **Double-tap the rear screen**: it should not turn the screen off.
-3. **Dimming**: after the "dim after" time the rear should dim, not the front, and a touch should
-   bring it back.
-4. **Tilt and face-down**: tilting should slide the creature toward the low side (if it goes the
+1. **Shizuku starting itself after a restart** with its Autostart on, and the pet returning with
+   nobody touching the phone.
+2. **Shutting down with the pet on**: Xiaomi's screen should be there after the restart, until
+   Shizuku runs and the pet takes over again.
+3. **Stop**: Xiaomi's screen should be back within a couple of seconds; **Show on back** moves
+   it aside again.
+4. **Double-tap the rear screen**: it should not turn the screen off.
+5. **Dimming**: after the "dim after" time the rear should dim, not the front, and a touch should
+   bring it back; with the player up and nothing playing, the creature should be back.
+6. **Tilt and face-down**: tilting should slide the creature toward the low side (if it goes the
    wrong way, the sign in `feature-pet/…/view/MotionInput.kt` `TiltFilter` is flipped for this hardware), and
    laying the phone rear-down should put it to sleep.
-5. **Shake and charger** reactions.
-6. **Hours later**, is the pet still there? If not, HyperOS froze the app: re-check step 3 of setup.
-7. **After a reboot**: start Shizuku, and the pet should return without pressing anything.
-8. **Notifications and music** (new): granting notification access on HyperOS; real chat apps'
-   titles (sender names, group chats); real players (their cover art, length and position).
-9. **The glance layer** (new; touch on the rear screen cannot be injected from a computer on the
-   phone, so only fingers can check this). In order:
+7. **Shake and charger** reactions.
+8. **The glance layer by hand** (touch on the rear screen cannot be injected from a computer on
+   the phone, so only fingers can check this). In order:
    1. Pull down from the very top edge, right of the lenses: the list should follow the finger
       with no lag, the scene behind blurring and dimming as it comes. Let go a third of the way:
       it goes back up; two thirds: it opens. Flick: it opens.
@@ -207,11 +254,8 @@ Not yet tried on the phone:
    5. Have someone message you: the card peeks in (frosted, the creature visible and saying "!"
       below it), goes after about 4 s; tap one to open the list; flick one up. Several at once
       should become one "N new" card.
-   6. Play music in a real player, then flick left on the back screen: the player slides in.
-      Try play/pause, next, previous and dragging the bar, and watch the progress move on.
-      Flick right (or Back) for the creature again; a second flick right is the camera.
-   7. With every sheet closed, flick right across the creature: the camera should still open.
-      With a sheet open, the same flick must do nothing.
+   6. In the player: play/pause, next, previous and dragging the bar; the progress moves on.
+   7. With a sheet open, a sideways flick must do nothing.
    8. Look at the frosted layer in daylight over a bright scene and at night over a dark one:
       the text should read easily on both.
 
@@ -269,8 +313,10 @@ adb shell setprop debug.spritepal.camera com.android.settings/.Settings   # emul
 ```
 
 `start` from adb needs battery set to No restrictions (`adb shell dumpsys deviceidle whitelist
-+app.spritepal` on an emulator), and Shizuku hands the app its binder only once the app's screen
-has been opened since Shizuku started.
++app.spritepal` on an emulator). The receiver only takes commands from adb (it requires the DUMP
+permission), and the sample notifications need `adb shell pm grant app.spritepal
+android.permission.POST_NOTIFICATIONS` once (only debug builds ask for that permission).
+`adb shell setprop debug.spritepal.skip_direct 1` makes placement take its fallback path.
 
 ## Credits
 
